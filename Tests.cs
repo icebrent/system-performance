@@ -80,6 +80,17 @@ partial class MainWindow {
         SettingsShot("settings-light");
         Click("Switch to mini mode");SettingsShot("settings-compact");
         Click("Expand window");Click("Switch to dark theme");Assert(!opt.Light,"dark theme");
+        Click("Preferences");Click("System theme");
+        Assert(opt.SystemTheme&&opt.Light==SystemLight(false)&&settingsOpen,"follow system");
+        ApplySystemTheme(true);Assert(Design.Light&&settingsOpen,"system light");
+        ApplySystemTheme(false);Assert(!Design.Light&&settingsOpen,"system dark");
+        Click("System theme");ApplySystemTheme(true);
+        Assert(!opt.SystemTheme&&!opt.Light,"lock current theme");
+        Click("System theme");Click("Close preferences");
+        bool previous=opt.Light;
+        Click(previous?"Switch to dark theme":"Switch to light theme");
+        Assert(!opt.SystemTheme&&opt.Light!=previous,"manual override");
+        if(opt.Light)Click("Switch to dark theme");
         ChangePage(true);await Shot("sensors");
         if(testHelper){
             if(hw?.Package==null)Click("Allow administrator access for this session");

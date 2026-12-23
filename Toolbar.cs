@@ -35,7 +35,7 @@ partial class MainWindow {
         Add(opt.Compact?"M3,9 V3 H9 M15,3 H21 V9 M21,15 V21 H15 M9,21 H3 V15":
             "M3,9 H9 V3 M15,3 V9 H21 M21,15 H15 V21 M9,21 V15 H3",opt.Compact?"Expand window":"Switch to mini mode",ToggleCompact);
         Add(opt.Light?Moon:Sun,opt.Light?"Switch to dark theme":"Switch to light theme",()=>{
-            opt=opt with{Light=!opt.Light};Build();
+            opt=opt with{Light=!opt.Light,SystemTheme=false};Build();
         });
         settingsButton=IconButton(Settings,"Preferences",ToggleSettings);
         a.Children.Add(settingsButton);
@@ -76,6 +76,10 @@ partial class MainWindow {
             list.Children.Add(b);
         }
         Switch("Always on top",()=>opt.Pin,()=>{opt=opt with{Pin=!opt.Pin};Topmost=opt.Pin;});
+        Switch("System theme",()=>opt.SystemTheme,()=>{
+            opt=opt with{SystemTheme=!opt.SystemTheme};
+            if(opt.SystemTheme)ApplySystemTheme(SystemLight(opt.Light));
+        });
         Switch("90% opacity",()=>opt.Translucent,()=>{
             opt=opt with{Translucent=!opt.Translucent};if(!test)Opacity=opt.Translucent?0.90:1;
         });
@@ -93,7 +97,7 @@ partial class MainWindow {
         KeyboardNavigation.SetTabNavigation(card,KeyboardNavigationMode.Cycle);
         mask.Children.Add(card);
         if(opt.Compact){
-            Height=Math.Min(220,SystemParameters.WorkArea.Height);
+            Height=Math.Min(256,SystemParameters.WorkArea.Height);
             surface.Children[0].Visibility=Visibility.Hidden;
         }
         ClampPosition();

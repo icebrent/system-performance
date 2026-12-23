@@ -26,7 +26,7 @@ class Program {
         return app.Run(window);
     }
 }
-record Options(bool Light=false,bool Pin=false,bool Sensors=false,bool Compact=false,double X=-1e5,double Y=-1e5,bool Translucent=false);
+record Options(bool Light=false,bool Pin=false,bool Sensors=false,bool Compact=false,double X=-1e5,double Y=-1e5,bool Translucent=false,bool SystemTheme=false);
 partial class MainWindow:Window {
     static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SystemPerformance");
     readonly bool test;
@@ -56,9 +56,25 @@ partial class MainWindow:Window {
             File.Move(file+".tmp",file,true);
         }catch(Exception ex){Trace.TraceWarning(ex.Message);}
     }
+    static bool SystemLight(bool fallback){
+        try{
+            return Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme",null) is int value ? value!=0 : fallback;
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException){
+            return fallback;
+        }
+    }
+    void ApplySystemTheme(bool light){
+        if(!opt.SystemTheme||opt.Light==light)return;
+        bool reopen=settingsOpen;
+        opt=opt with{Light=light};
+        Build();
+        if(reopen)ToggleSettings();
+    }
     public MainWindow(bool testing,bool testHelper){
         test=testing;
-        opt=test?new():Load("settings.json",new Options());
+        opt=test?new():Load("settings.json",new Options(SystemTheme:true));
         Title="System Performance";
         Icon=System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/monitor.ico"));
         FontFamily=new("Segoe UI, Microsoft YaHei UI, Yu Gothic UI");
@@ -75,6 +91,16 @@ partial class MainWindow:Window {
             menu.Opening+=(_,_)=>mode.Text=opt.Compact?"Expand window":"Switch to mini mode";
             tray.ContextMenuStrip=menu;
         }else{ShowInTaskbar=false;ShowActivated=false;Opacity=0;}
+        if(opt.SystemTheme)opt=opt with{Light=SystemLight(opt.Light)};
+        if(!test)SourceInitialized+=(_,_)=>{
+            const int WM_SETTINGCHANGE=0x001A;
+            var source=(System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this);
+            source.AddHook((IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled)=>{
+                if(msg==WM_SETTINGCHANGE&&opt.SystemTheme)
+                    Dispatcher.InvokeAsync(()=>ApplySystemTheme(SystemLight(opt.Light)));
+                return IntPtr.Zero;
+            });
+        };
         Build();
         Left=opt.X;Top=opt.Y;
         if(opt.X==-1e5){Left=SystemParameters.WorkArea.Right-Width-24;Top=SystemParameters.WorkArea.Top+44;}
