@@ -1,0 +1,31 @@
+# System Performance
+
+Windows x64 本地双页监控小窗，界面统一使用英文，进程与设备名称保留原文。采用 C#、WPF、.NET 10 自包含发布、Windows API 和 LibreHardwareMonitorLib 0.9.6。无需 HWiNFO，不启动外部 GPU 命令，不上传读数。当前硬件目标是 Intel Core i7-7700 和第一张 NVIDIA 显卡。
+
+## 使用
+
+从 dist/SystemPerformance 启动 SystemPerformance.exe，保留同目录的 DLL 和运行时。主程序使用普通权限。
+
+- Memory 每秒采样 RAM、提交量及提交上限。悬停 Committed 查看分页文件用量，滚动 Top apps 或聚焦列表后用方向键看后续进程，悬停看最多 15 个 PID。RAM 用私有工作集，Committed 用私有字节，按名称分组，每 3 秒更新。进程条以首名为满格。进程之和不等于系统总量。
+- Sensors 每 2 秒采集 GPU 核心、热点、板卡功耗、使用率和显存。CPU 使用率来自 GetSystemTimes。CPU Package 需要 [PawnIO 官方签名版](https://pawnio.eu/) 和权限。点击「Enable CPU temperature」并允许 UAC，仅启动本次会话的 CPU 辅助进程。拒绝不影响其他功能，温度显示 —，改画使用率。主程序退出后辅助进程随管道断开结束，驱动仍安装在 Windows 中，可通过已安装的应用卸载。
+- 切换页面后历史持续记录，图表固定最近 5 分钟，按时间从右向左填充，悬停读数。冷启动的空白属于未采样时间。标题栏的收拢图标进入紧凑模式，双向箭头换页，展开图标或 Esc 返回。拖动左上标题，双击切换紧凑模式。太阳或月亮按钮直接切换深浅主题。滑杆按钮打开 Preferences，可切换 Always on top 和 90% opacity，也可启用 CPU 温度。点击空白处或按 Esc 收起。— 隐藏到托盘，单击托盘图标恢复，× 退出。
+- RAM 警戒档为 75/90/95%，提交量为 85/95/98%。仅用于实时状态和配色，峰值从本次启动开始计算。
+- 偏好保存在 %LOCALAPPDATA%\SystemPerformance\settings.json，不保存进程历史。进程采集依赖 Windows x64 SYSTEM_PROCESS_INFORMATION 布局，系统版本变化后应复测。
+
+## 构建与测试
+
+PowerShell 7 和 .NET 10 SDK。使用项目 .build/dotnet 中的 SDK 或 PATH 上的 dotnet。依赖由 packages.lock.json 锁定。首次运行 build.ps1 需要 NuGet 网络访问，已还原后可传 -Offline。
+
+```powershell
+./build.ps1
+$p = Start-Process ./dist/SystemPerformance/SystemPerformance.exe -ArgumentList '--test','--test-helper' -WindowStyle Hidden -Wait -PassThru
+$p.ExitCode
+```
+
+省略 --test-helper 可跳过提权验证。退出码 0 表示断言通过。检查 checks 下的 live.txt、layout.txt、result.txt 和渲染图。测试在本机采样，不写正常设置。fixture 使用模拟历史，empty 模拟硬件初始化，light 和 fixture 为 125% 和 150% 离屏输出，不替代物理多屏测试。截图可能包含本机进程名。
+
+## 视觉与依赖
+
+项目内含 [Monitor 系列参数快照](assets/design-tokens.json)，对应本机同级目录的 `common-spec/monitor-series/MONITOR_SERIES.md`。构建时检查同级规范，运行时仅使用嵌入资源。为保证对比度，WPF 默认使用同色不透明背景，可选 90% 整窗透明，无背景模糊。icon.ps1 为图标可编辑绘制源，按 9 个目标尺寸直接生成 PNG 帧及 ICO。
+
+传感器库使用 [LibreHardwareMonitor 0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) 官方未修改的 NuGet 二进制，许可 [MPL 2.0](https://www.mozilla.org/MPL/2.0/)。完整依赖版本见 packages.lock.json。驱动由系统独立安装，不包含在发布目录中。

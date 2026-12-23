@@ -1,0 +1,110 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Windows.Controls;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Linq;
+using System.Text.Json;
+
+partial class MainWindow {
+    async Task Test(bool testHelper){
+        File.WriteAllText("checks/layout.txt","");
+        File.WriteAllText("checks/result.txt","Running");
+        void Assert(bool valid,string msg){if(!valid)throw new Exception(msg);}
+        Assert(Memory.Level(85,true)==1&&Memory.Level(95,true)==2&&Memory.Level(98,true)==3&&Memory.Level(95,false)==3,"threshold");
+        var mock=new[]{new Proc("alpha",1,2,5),new Proc("Alpha",2,3,6),new Proc("beta",3,7,8)};
+        Assert(Metrics.Rank(mock,true)[0].Bytes==11&&Metrics.Rank(mock,false)[0].Name=="beta","rank");
+        var icons=BitmapDecoder.Create(Application.GetResourceStream(new Uri("assets/monitor.ico",UriKind.Relative)).Stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+        Assert(icons.Frames.Count==9,"icons");
+        var visual=new DrawingVisual();
+        using(var dc=visual.RenderOpen()){
+            for(int row=0;row<2;row++){
+                dc.DrawRectangle(row==0?Brushes.White:Brushes.Black,null,new(0,row*60,220,60));
+                int x=6;
+                foreach(int n in new[]{16,20,24,32,48}){
+                    dc.DrawImage(icons.Frames.Single(f=>f.PixelWidth==n),new(x,row*60+(60-n)/2,n,n));x+=n+14;
+                }
+            }
+        }
+        SaveFrame(visual,"icons",220,120,1);
+        void Click(string name){
+            Button? Find(DependencyObject node){
+                if(node is Button b && System.Windows.Automation.AutomationProperties.GetName(b)==name)return b;
+                for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++){
+                    var match=Find(VisualTreeHelper.GetChild(node,i));
+                    if(match!=null)return match;
+                }
+                return null;
+            }
+            UpdateLayout();
+            var target=Find(this)??throw new Exception("Missing button "+name);
+            target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        Click("Private bytes");Assert(byCommit,"private commit switch");
+        Click("Private working set");Assert(!byCommit,"RAM switch");
+        Click("Sensors");Assert(opt.Sensors,"sensors tab");
+        Click("Switch to mini mode");Assert(opt.Compact,"compact");
+        Click("Expand window");Click("Memory");Assert(!opt.Sensors&&!opt.Compact,"memory tab");
+        for(int i=0;i<5;i++){await SampleNow();await Task.Delay(1000);}
+        var process=Process.GetCurrentProcess();
+        var self=tasks.Single(p=>p.Id==Environment.ProcessId);
+        File.WriteAllText("checks/live.txt",$"{mem}\n{hw}\nHelper {helper.Value} {helper.Status}\n{self}\nPrivate bytes {process.PrivateMemorySize64}\n{metrics.PageFile}\n"+device.Dump());
+        Assert(mem is {Ram:>0,Free:>0,Cpu:>=0 and <=100} && mem.Commit<mem.Limit,"memory");
+        Assert(self.Commit>0&&Math.Abs(self.Commit-process.PrivateMemorySize64)<67108864,"private");
+        async Task Shot(string name,double scale=1){
+            Build();await Dispatcher.InvokeAsync(UpdateLayout,DispatcherPriority.ApplicationIdle);
+            var root=(FrameworkElement)Content;
+            var scroll=(ScrollViewer)surface.Children[0];
+            File.AppendAllText("checks/layout.txt",$"{name}: overflow {scroll.ScrollableHeight}  width {root.ActualWidth} height {root.ActualHeight}\n");
+            SaveFrame(root,name,root.ActualWidth,root.ActualHeight,scale);
+            if(SystemParameters.WorkArea.Height>=676)Assert(scroll.ScrollableHeight==0,"overflow "+name);
+        }
+        void SettingsShot(string name){
+            Click("Preferences");UpdateLayout();
+            Assert(settingsOpen,"settings open");
+            var view=(FrameworkElement)Content;
+            var sheet=(Border)((Grid)surface.Children[1]).Children[0];
+            Assert(sheet.ActualHeight+5<=surface.ActualHeight,"settings clipping");
+            SaveFrame(view,name,view.ActualWidth,view.ActualHeight,1);
+            Click("Always on top");Assert(opt.Pin,"pin on");Click("Always on top");
+            Click("90% opacity");Assert(opt.Translucent,"opacity");Click("90% opacity");
+            Click("Close preferences");Assert(!settingsOpen,"settings close");
+        }
+        await Shot("memory");
+        SettingsShot("settings-dark");
+        Click("Switch to light theme");Assert(opt.Light,"light theme");
+        SettingsShot("settings-light");
+        Click("Switch to mini mode");SettingsShot("settings-compact");
+        Click("Expand window");Click("Switch to dark theme");Assert(!opt.Light,"dark theme");
+        ChangePage(true);await Shot("sensors");
+        if(testHelper){
+            if(hw?.Package==null)Click("Allow administrator access for this session");
+            for(int i=0;i<15&&helper.Value==null;i++)await Task.Delay(500);
+            for(int i=0;i<4;i++){await SampleNow();await Task.Delay(1000);}
+            await Shot("sensors-elevated");
+            Assert(CurrentPackage!=null && CurrentPackage==history[^1].CpuTemp,"temperature snapshot");
+            File.AppendAllText("checks/live.txt",$"\nhelper after {helper.Value} {helper.Status}");
+            Assert((hw?.Package??helper.Value)!=null,"CPU pipe");
+        }
+        opt=opt with{Compact=true};await Shot("compact-sensors");
+        opt=opt with{Light=true,Sensors=false};await Shot("compact-memory");
+        opt=opt with{Compact=false};byCommit=true;await Shot("light",1.25);
+        // Extended history fixture is kept separate from the live captures.
+        history.Clear();
+        for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),58+8*Math.Sin(i*.07),42,52,10));
+        await Shot("fixture",1.5);
+        opt=opt with{Sensors=true};hw=null;history.Clear();await Shot("empty");
+        File.WriteAllText("checks/result.txt","Passed");
+    }
+    static void SaveFrame(Visual visual,string name,double w,double h,double scale){
+        var bitmap=new RenderTargetBitmap((int)Math.Ceiling(w*scale),(int)Math.Ceiling(h*scale),96*scale,96*scale,PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file=File.Create("checks/"+name+".png");encoder.Save(file);
+    }
+}
