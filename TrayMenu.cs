@@ -9,9 +9,9 @@ partial class MainWindow {
     [DllImport("user32.dll")]
     static extern bool SetForegroundWindow(IntPtr hwnd);
 
-    ContextMenu CreateTrayMenu(bool light){
+    ContextMenu CreateTrayMenu(){
         var menu=(ContextMenu)Application.LoadComponent(new Uri("/SystemPerformance;component/TrayMenu.xaml",UriKind.Relative));
-        var colors=Design.Data.GetProperty("trayMenu").GetProperty(light?"light":"dark");
+        var colors=Design.Data.GetProperty("trayMenu").GetProperty(opt.Light?"light":"dark");
         SolidColorBrush Brush(string key)=>new((Color)ColorConverter.ConvertFromString(colors.GetProperty(key).GetString()!));
         static double Size(string key)=>Design.Size("trayMenu",key);
         menu.FontSize=Size("fontSize");

@@ -16,8 +16,17 @@ partial class MainWindow {
         File.WriteAllText("checks/layout.txt","");
         File.WriteAllText("checks/result.txt","Running");
         void Assert(bool valid,string msg){if(!valid)throw new Exception(msg);}
+        void AssertTrayTheme(ContextMenu menu,bool light){
+            var palette=Design.Data.GetProperty("trayMenu").GetProperty(light?"light":"dark");
+            Color Expected(string key)=>(Color)ColorConverter.ConvertFromString(palette.GetProperty(key).GetString()!);
+            Assert(Design.Light==light && ((SolidColorBrush)menu.Background).Color==Expected("bg")
+                && ((SolidColorBrush)menu.Foreground).Color==Expected("text"),"tray follows window theme");
+        }
         foreach(bool light in new[]{true,false}){
-            var menu=CreateTrayMenu(light);
+            Click(light?"Switch to light theme":"Switch to dark theme");
+            ApplySystemTheme(!light);
+            var menu=CreateTrayMenu();
+            AssertTrayTheme(menu,light);
             menu.IsOpen=true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             menu.UpdateLayout();
@@ -28,12 +37,12 @@ partial class MainWindow {
             menu.IsOpen=false;
         }
         void TrayClick(int index){
-            var item=(MenuItem)CreateTrayMenu(true).Items[index];
+            var item=(MenuItem)CreateTrayMenu().Items[index];
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         }
         TrayClick(0);Assert(!IsVisible,"tray hide");
         TrayClick(0);Assert(IsVisible,"tray show");
-        TrayClick(1);Assert(opt.Compact && (string)((MenuItem)CreateTrayMenu(false).Items[1]).Header=="Expand window","tray compact");
+        TrayClick(1);Assert(opt.Compact && (string)((MenuItem)CreateTrayMenu().Items[1]).Header=="Expand window","tray compact");
         TrayClick(1);Assert(!opt.Compact,"tray expand");
         int drags=0;
         var left=MouseButtonState.Released;
@@ -116,7 +125,9 @@ partial class MainWindow {
         Click("Preferences");Click("System theme");
         Assert(opt.SystemTheme&&opt.Light==SystemLight(false)&&settingsOpen,"follow system");
         ApplySystemTheme(true);Assert(Design.Light&&settingsOpen,"system light");
+        AssertTrayTheme(CreateTrayMenu(),true);
         ApplySystemTheme(false);Assert(!Design.Light&&settingsOpen,"system dark");
+        AssertTrayTheme(CreateTrayMenu(),false);
         Click("System theme");ApplySystemTheme(true);
         Assert(!opt.SystemTheme&&!opt.Light,"lock current theme");
         Click("System theme");Click("Close preferences");

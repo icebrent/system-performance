@@ -85,7 +85,7 @@ partial class MainWindow:Window {
             tray=new Forms.NotifyIcon{Text=Title,Icon=new System.Drawing.Icon(Application.GetResourceStream(new Uri("assets/monitor.ico",UriKind.Relative)).Stream,32,32),Visible=true};
             tray.MouseClick+=(_,e)=>{
                 if(e.Button==Forms.MouseButtons.Left)Restore();
-                if(e.Button==Forms.MouseButtons.Right)CreateTrayMenu(SystemLight(opt.Light)).IsOpen=true;
+                if(e.Button==Forms.MouseButtons.Right)CreateTrayMenu().IsOpen=true;
             };
         }else{ShowInTaskbar=false;ShowActivated=false;Opacity=0;}
         if(opt.SystemTheme)opt=opt with{Light=SystemLight(opt.Light)};
