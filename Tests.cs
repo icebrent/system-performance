@@ -16,6 +16,25 @@ partial class MainWindow {
         File.WriteAllText("checks/layout.txt","");
         File.WriteAllText("checks/result.txt","Running");
         void Assert(bool valid,string msg){if(!valid)throw new Exception(msg);}
+        foreach(bool light in new[]{true,false}){
+            var menu=CreateTrayMenu(light);
+            menu.IsOpen=true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            menu.UpdateLayout();
+            Assert(menu.Items.Count==4 && menu.Items[2] is Separator,"tray groups");
+            var mode=(MenuItem)menu.Items[1];
+            Assert((string)mode.Header=="Switch to mini mode" && mode.ActualHeight==28,"tray mode");
+            SaveFrame(menu,light?"tray-light":"tray-dark",menu.ActualWidth,menu.ActualHeight,1);
+            menu.IsOpen=false;
+        }
+        void TrayClick(int index){
+            var item=(MenuItem)CreateTrayMenu(true).Items[index];
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        }
+        TrayClick(0);Assert(!IsVisible,"tray hide");
+        TrayClick(0);Assert(IsVisible,"tray show");
+        TrayClick(1);Assert(opt.Compact && (string)((MenuItem)CreateTrayMenu(false).Items[1]).Header=="Expand window","tray compact");
+        TrayClick(1);Assert(!opt.Compact,"tray expand");
         int drags=0;
         var left=MouseButtonState.Released;
         void Press(int clicks)=>HandleTitlePress(clicks,()=>left,()=>drags++);

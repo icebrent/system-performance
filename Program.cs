@@ -83,13 +83,10 @@ partial class MainWindow:Window {
         UseLayoutRounding=true;
         if(!test){
             tray=new Forms.NotifyIcon{Text=Title,Icon=new System.Drawing.Icon(Application.GetResourceStream(new Uri("assets/monitor.ico",UriKind.Relative)).Stream,32,32),Visible=true};
-            tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)Restore();};
-            var menu=new Forms.ContextMenuStrip();
-            menu.Items.Add("Show",null,(_,_)=>Restore());
-            var mode=menu.Items.Add("Mini mode",null,(_,_)=>{ToggleCompact();Restore();});
-            menu.Items.Add("Quit",null,(_,_)=>Close());
-            menu.Opening+=(_,_)=>mode.Text=opt.Compact?"Expand window":"Switch to mini mode";
-            tray.ContextMenuStrip=menu;
+            tray.MouseClick+=(_,e)=>{
+                if(e.Button==Forms.MouseButtons.Left)Restore();
+                if(e.Button==Forms.MouseButtons.Right)CreateTrayMenu(SystemLight(opt.Light)).IsOpen=true;
+            };
         }else{ShowInTaskbar=false;ShowActivated=false;Opacity=0;}
         if(opt.SystemTheme)opt=opt with{Light=SystemLight(opt.Light)};
         if(!test)SourceInitialized+=(_,_)=>{
