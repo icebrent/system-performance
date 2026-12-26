@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
@@ -15,6 +16,19 @@ partial class MainWindow {
         File.WriteAllText("checks/layout.txt","");
         File.WriteAllText("checks/result.txt","Running");
         void Assert(bool valid,string msg){if(!valid)throw new Exception(msg);}
+        int drags=0;
+        var left=MouseButtonState.Released;
+        void Press(int clicks)=>HandleTitlePress(clicks,()=>left,()=>drags++);
+        Press(1);Assert(drags==0,"ignore stale title press");
+        left=MouseButtonState.Pressed;
+        Press(1);Assert(drags==1,"start title drag");
+        HandleTitlePress(1,()=>left,()=>{
+            left=MouseButtonState.Released;
+            throw new InvalidOperationException("released during DragMove");
+        });
+        left=MouseButtonState.Pressed;
+        Press(2);Assert(opt.Compact&&drags==1,"double-click to compact");
+        Press(2);Assert(!opt.Compact&&drags==1,"double-click to expand");
         Assert(Memory.Level(85,true)==1&&Memory.Level(95,true)==2&&Memory.Level(98,true)==3&&Memory.Level(95,false)==3,"threshold");
         var mock=new[]{new Proc("alpha",1,2,5),new Proc("Alpha",2,3,6),new Proc("beta",3,7,8)};
         Assert(Metrics.Rank(mock,true)[0].Bytes==11&&Metrics.Rank(mock,false)[0].Name=="beta","rank");

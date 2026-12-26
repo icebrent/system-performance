@@ -67,6 +67,13 @@ partial class MainWindow {
         var chart=new Trend(history,get,tone,unit){Height=height,Margin=new(0,6,0,0)};
         updates.Add(chart.InvalidateVisual);return chart.EnableHover();
     }
+    void HandleTitlePress(int clicks,Func<MouseButtonState> leftButton,Action dragMove){
+        if(clicks==2){ToggleCompact();return;}
+        if(leftButton()!=MouseButtonState.Pressed)return;
+        // The button can be released between our check and WPF's own check.
+        try{dragMove();}
+        catch(InvalidOperationException) when(leftButton()==MouseButtonState.Released){ }
+    }
     void Build(){
         settingsOpen=false;
         updates.Clear();
@@ -79,7 +86,7 @@ partial class MainWindow {
         var actions=Toolbar();
         var drag=Row(title,actions,28);
         title.Background=Brushes.Transparent;
-        title.MouseLeftButtonDown+=(_,e)=>{if(e.ClickCount==2)ToggleCompact();else DragMove();};
+        title.MouseLeftButtonDown+=(_,e)=>HandleTitlePress(e.ClickCount,()=>Mouse.LeftButton,DragMove);
         var panel=Stack();
         if(opt.Compact) Compact(panel);
         else {
