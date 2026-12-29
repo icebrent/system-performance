@@ -12,10 +12,14 @@ partial class MainWindow {
     string[] Pins=>opt.Pinned!;
     static Options Migrate(Options o){
         string[] defaults=o.Sensors?["cpu.temp","gpu.temp","gpu.hot","gpu.power","gpu.load"]:["ram","commit"];
-        return o with{Pinned=(o.Pinned??defaults).Where(id=>id!=null&&Catalog.All.ContainsKey(id)).Distinct().ToArray()};
+        var pins=(o.Pinned??defaults).Where(id=>id!=null&&Catalog.All.ContainsKey(id)).Distinct().ToArray();
+        // Old interleaved lists determine category order by first appearance.
+        var order=(o.CategoryOrder??[]).Where(Catalog.Categories.Contains)
+            .Concat(pins.Select(Catalog.Category)).Concat(Catalog.Categories).Distinct().ToArray();
+        return o with{CategoryOrder=order,Pinned=pins.OrderBy(id=>Array.IndexOf(order,Catalog.Category(id))).ToArray()};
     }
     void SetPins(string[] ids){
-        opt=opt with{Pinned=ids};
+        opt=Migrate(opt with{Pinned=ids});
         watching.RemoveAll(ids.Contains);
         RenderResident();
         ClampPosition();
@@ -63,6 +67,8 @@ partial class MainWindow {
         if(bar)list.Orientation=Orientation.Horizontal;
         for(int i=0;i<Pins.Length;i++){
             var metric=Catalog.All[Pins[i]];
+            if(i>0&&Catalog.All[Pins[i-1]].Detail!=metric.Detail)
+                list.Children.Add(new Border{Width=bar?6:0,Height=bar?0:5});
             if(!bar&&metric.Source==Source.Codex&&i+1<Pins.Length&&Catalog.All[Pins[i+1]].Source==Source.Codex){
                 list.Children.Add(Inline(Tile(metric,paired:true),Tile(Catalog.All[Pins[++i]],paired:true)));
             }else list.Children.Add(Tile(metric));
@@ -91,13 +97,13 @@ partial class MainWindow {
         if(bar||paired)b.Margin=new(7,0,7,0);
         double w=bar?100:paired?108:temporary?188:238;
         var value=Text("",bar?12:14,"text",true);
-        var title=Text(bar||temporary||paired?m.Short:m.Name,12,"muted");
+        var title=Text(bar||temporary||paired?m.Short:m.Name,12,m.Detail.Accent());
 
         var meter=new Meter{Height=6};
         Trend? trend=null;
         var body=Stack();
         if(m.Plot==Plot.Trend&&!bar){
-            trend=new Trend(history,m.Select,m.Detail==Detail.Cpu?"green":"blue",m.Unit){Height=24,Width=60};
+            trend=new Trend(history,m.Select,m.Detail.Accent(),m.Unit){Height=24,Width=60};
             body=Stack(Row(title,
                 Inline(trend,new Border{Width=76,Child=value}),34));
             value.TextAlignment=TextAlignment.Right;

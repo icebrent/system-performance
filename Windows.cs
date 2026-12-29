@@ -56,10 +56,6 @@ partial class MainWindow {
         if(cancelDrag!=null)cancelDrag();else ClosePanel();
         e.Handled=true;
     }
-    void ChangePage(bool sensors){
-        opt=opt with{Sensors=sensors};
-        OpenPanel(sensors?"Sensors":"Memory");
-    }
     void ClosePanel(){
         side?.Close();
     }
@@ -93,17 +89,19 @@ partial class MainWindow {
         if(settingsOpen)body=Preferences();
         else if(panelName=="Codex")body=CodexPage();
         else if(panelName=="Edit Metrics")body=Editor();
-        else {
-            var tabs=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
-            tabs.Children.Add(Btn("Memory","Memory",()=>{selected=null;ChangePage(false);},!opt.Sensors));
-            tabs.Children.Add(Btn("Sensors","Sensors",()=>{selected=null;ChangePage(true);},opt.Sensors));
-            body.Children.Add(tabs);
-            if(opt.Sensors)Sensors(body);else MemoryPage(body);
-        }
-        var head=Row(Text(selected==null?panelName!:Catalog.All[selected].Name,14,"text",true),IconButton(Cross,settingsOpen?"Close preferences":"Close panel",ClosePanel),28);
+        else if(panelName=="CPU")CpuPage(body);
+        else if(panelName=="GPU")GpuPage(body);
+        else MemoryPage(body);
+        var title=Text(panelName!,14,selected==null?"text":Catalog.All[selected].Detail.Accent(),true);
+        var head=panelName=="Codex"?CodexHeader():Row(title,IconButton(Cross,settingsOpen?"Close preferences":"Close panel",ClosePanel),28);
         var frame=new DockPanel();
         DockPanel.SetDock(head,Dock.Top);
         frame.Children.Add(head);
+        if(panelName=="Codex"){
+            var footer=CodexFooter();
+            DockPanel.SetDock(footer,Dock.Bottom);
+            frame.Children.Add(footer);
+        }
         double offset=panelScroll?.VerticalOffset??0;
         panelScroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden};
         panelScroll.ScrollToVerticalOffset(offset);
@@ -117,7 +115,10 @@ partial class MainWindow {
         if(side==null||!double.IsFinite(Left))return;
         var area=WorkArea();
         double w=Math.Min(area.Width,settingsOpen?246:panelName=="Edit Metrics"?300:378);
-        double h=Math.Min(area.Height,settingsOpen?228:panelName=="Edit Metrics"?130+Catalog.All.Count*36:676);
+        double h=Math.Min(area.Height,panelName switch{
+            "Preferences"=>228,"Edit Metrics"=>editorHeight,
+            "CPU"=>390,"GPU"=>502,"Memory"=>644,_=>676
+        });
         var bounds=PanelBounds(area,new(Left,Top,Width,Height),new(w,h),opt.BarMode);
         side.Width=bounds.Width;side.Height=bounds.Height;
         // Translate through device pixels while the owned HWND is still on the previous screen.

@@ -33,7 +33,7 @@ class Program {
     }
 }
 record Options(bool Light=false,bool Pin=false,bool Sensors=false,bool Compact=false,double X=-1e5,double Y=-1e5,bool Translucent=false,bool SystemTheme=false,
-    bool BarMode=false,double BarX=-1e5,double BarY=-1e5,string[]? Pinned=null,double DashboardScale=0,double BarScale=0);
+    bool BarMode=false,double BarX=-1e5,double BarY=-1e5,string[]? Pinned=null,double DashboardScale=0,double BarScale=0,string[]? CategoryOrder=null);
 partial class MainWindow:Window {
     static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SystemPerformance");
     readonly bool test;

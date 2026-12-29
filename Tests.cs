@@ -117,12 +117,12 @@ partial class MainWindow {
             var target=Find(this)??(side==null?null:Find(side))??throw new Exception("Missing button "+name);
             target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
-        ChangePage(false);
+        Inspect(Catalog.All["ram"]);
         Click("Private bytes");Assert(byCommit,"private commit switch");
         Click("Private working set");Assert(!byCommit,"RAM switch");
-        Click("Sensors");Assert(opt.Sensors,"sensors tab");
+        Inspect(Catalog.All["cpu.temp"]);Assert(panelName=="CPU","cpu detail");
         Click("Switch to Status Bar");Assert(opt.BarMode,"compact");
-        Click("Switch to Dashboard");Click("Memory");Assert(!opt.Sensors&&!opt.BarMode,"memory tab");
+        Click("Switch to Dashboard");Click("RAM");Assert(panelName=="Memory"&&!opt.BarMode,"memory detail");
         for(int i=0;i<5;i++){await SampleNow();await Task.Delay(1000);}
         var process=Process.GetCurrentProcess();
         var self=tasks.Single(p=>p.Id==Environment.ProcessId);
@@ -132,7 +132,7 @@ partial class MainWindow {
         async Task Shot(string name,double scale=1){
             Build();await Dispatcher.InvokeAsync(()=>{UpdateLayout();side?.UpdateLayout();},DispatcherPriority.ApplicationIdle);
             var root=(FrameworkElement)(side??this).Content;
-            var scroll=(ScrollViewer)((DockPanel)((Border)root).Child).Children[1];
+            var scroll=panelScroll??(ScrollViewer)((DockPanel)((Border)root).Child).Children[1];
             File.AppendAllText("checks/layout.txt",$"{name}: overflow {scroll.ScrollableHeight}  width {root.ActualWidth} height {root.ActualHeight}\n");
             SaveFrame(root,name,root.ActualWidth,root.ActualHeight,scale);
             if(SystemParameters.WorkArea.Height>=676)Assert(scroll.ScrollableHeight==0,"overflow "+name);
@@ -169,7 +169,7 @@ partial class MainWindow {
         Click(previous?"Switch to dark theme":"Switch to light theme");
         Assert(!opt.SystemTheme&&opt.Light!=previous,"manual override");
         if(opt.Light)Click("Switch to dark theme");
-        ChangePage(true);await Shot("sensors");
+        Inspect(Catalog.All["cpu.temp"]);await Shot("cpu-detail");
         if(testHelper){
             if(hw?.Package==null)Click("Allow administrator access for this session");
             for(int i=0;i<15&&helper.Value==null;i++)await Task.Delay(500);
@@ -183,6 +183,9 @@ partial class MainWindow {
         ClosePanel();
         var legacy=Migrate(new Options(Sensors:true));
         Assert(legacy.Pinned!.Length==5,"legacy");
+        var interleaved=Migrate(new Options(Pinned:["cpu.temp","ram","gpu.temp","codex.weekly","gpu.power","commit"]));
+        Assert(interleaved.Pinned!.SequenceEqual(new[]{"cpu.temp","ram","commit","gpu.temp","gpu.power","codex.weekly"}),"stable migration");
+        opt=legacy;
         SetPins(legacy.Pinned);
         await Shot("compact-sensors");
         var dock=(DockPanel)((Border)Content).Child;
@@ -202,18 +205,22 @@ partial class MainWindow {
         var origin=Left;
         ToggleCompact();await Shot("status");
         ToggleCompact();Assert(Left==origin,"position");
-        Assert(MovePin(Pins,0,2)[2]=="cpu.temp","reorder");
+        SetPins([..legacy.Pinned,"cpu.load"]);
+        Assert(Pins[1]=="cpu.load","new pin appended inside category");
         Click("Edit Metrics");await Shot("editor");
-        void Drag(double delta){
-            var handle=handles["cpu.temp"];
+        void Drag(double delta,string id="cpu.temp"){
+            var handle=handles[id];
             simulatedPointer=new Point(10,10);
             handle.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.PreviewMouseLeftButtonDownEvent});
             simulatedPointer=new Point(10,10+delta);
-            handle.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,0){RoutedEvent=UIElement.MouseMoveEvent});
+            // ButtonBase consumes captured moves while the physical left button is down.
+            handle.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,0){
+                RoutedEvent=UIElement.MouseMoveEvent,Handled=true
+            });
             Assert(cancelDrag!=null,"handle capture");
         }
-        void Release(){
-            handles["cpu.temp"].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.PreviewMouseLeftButtonUpEvent});
+        void Release(string id="cpu.temp"){
+            handles[id].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.PreviewMouseLeftButtonUpEvent});
             simulatedPointer=null;
         }
         Drag(1);Release();Assert(Pins[0]=="cpu.temp","drag threshold");
@@ -221,18 +228,36 @@ partial class MainWindow {
         var content=side!.Content;
         UpdateView();await Task.Delay(160);
         Assert(content==side.Content&&cancelDrag!=null,"drag survives update");
+        var moving=handles["cpu.temp"];
+        var outer=(Canvas)((StackPanel)panelScroll!.Content).Children[1];
+        var canvas=(Canvas)((StackPanel)((Border)outer.Children[0]).Child).Children[1];
+        Assert(moving.IsMouseCaptured&&((TranslateTransform)((Border)canvas.Children[0]).RenderTransform).Y==32,
+            "captured drag must preview even when ButtonBase handled the move");
         SaveFrame((Visual)content,"drag",side.Width,side.Height,1);
         cancelDrag!();Assert(Pins[0]=="cpu.temp","cancel drag");
-        Drag(80);Release();Assert(Pins[2]=="cpu.temp","commit drag");
+        Drag(800);Release();
+        Assert(Pins[1]=="cpu.temp"&&Pins[2]=="gpu.temp","item clamped to CPU");
+        side.UpdateLayout();
+        Drag(130,"CPU");await Task.Delay(160);
+        SaveFrame((Visual)side.Content,"drag-group",side.Width,side.Height,1);
+        Release("CPU");
+        Assert(Pins.Take(4).All(id=>Catalog.Category(id)=="GPU")&&Pins[^2]=="cpu.load"&&Pins[^1]=="cpu.temp","move group intact");
         Click("Pin RAM");Assert(Pins.Last()=="ram","pin");
+        Click("Watch VRAM");Click("Pin VRAM");
+        Assert(Pins[4]=="vram"&&!watching.Contains("vram"),"promote into GPU");
+        var savedOrder=opt.CategoryOrder!.ToArray();
+        SetPins(Pins.Where(id=>Catalog.Category(id)!="GPU").ToArray());
+        SetPins([..Pins,"gpu.power"]);
+        Assert(Pins[0]=="gpu.power"&&opt.CategoryOrder!.SequenceEqual(savedOrder),"restore hidden GPU");
+        RenderPanel();
         Click("Unpin RAM");ClosePanel();
         opt=opt with{Light=true,Sensors=false,Pinned=["ram","commit"]};await Shot("compact-memory");
-        ChangePage(false);byCommit=true;await Shot("light",1.25);
+        Inspect(Catalog.All["ram"]);byCommit=true;await Shot("light",1.25);
         // Extended history fixture is kept separate from the live captures.
         history.Clear();
         for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),58+8*Math.Sin(i*.07),42,52,10));
         await Shot("fixture",1.5);
-        opt=opt with{Sensors=true};data.hw=null;history.Clear();await Shot("empty");
+        data.hw=null;history.Clear();Inspect(Catalog.All["gpu.temp"]);await Shot("empty");
         var limits=codex.Limits;
         var reset=DateTimeOffset.UtcNow.AddDays(3.5).ToUnixTimeSeconds();
         limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="plus",credits=new{balance="0"},
@@ -250,7 +275,21 @@ partial class MainWindow {
         var usage=codex.Activity.Value!;
         Assert(usage.Lifetime==1234567890&&usage.Daily[today]==0&&!usage.Daily.ContainsKey(today.AddDays(-1)),"official daily gaps");
         Assert(usage.Month(today).Partial==(today.Day>1),"partial month");
+        Assert(CompactTokens(660241234)=="660.24M"&&CompactTokens(6470000000)=="6.47B","token display");
         await Shot("usage");
+        opt=opt with{Light=false};
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="prolite",credits=new{balance="0"},
+            secondary=new{usedPercent=14,windowDurationMins=10080,resetsAt=reset}}}));
+        await Shot("weekly");
+        SetPins(["ram"]);RenderPanel();
+        Click("Watch Codex Weekly");Assert(watching.Contains("codex.weekly"),"quota watch");
+        await Shot("weekly-watch");
+        Click("Stop watching Codex Weekly");
+        SetPins(["codex.5h","codex.weekly"]);
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="plus",credits=new{balance="0"},
+            primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
+            secondary=new{usedPercent=72,windowDurationMins=10080,resetsAt=reset}}}));
+        RenderPanel();
         Click("Previous six months");Assert(monthsBack==6,"earlier");
         Click("Next six months");Assert(monthsBack==0,"later");
         codex.Activity.Accept(JsonSerializer.SerializeToElement(new{summary,dailyUsageBuckets=new[]{daily[0],daily[0]}}));
@@ -258,6 +297,9 @@ partial class MainWindow {
         limits.Accept(JsonSerializer.SerializeToElement(new{}));
         Assert(limits.Stale&&codex.Find("codex.5h")!.Remaining==83,"last known");
         await Shot("stale");
+        Click("Show account details");side!.UpdateLayout();
+        Assert(panelScroll!.ScrollableHeight>0,"expanded diagnostics");
+        Click("Show account details");
         Assert(limits.Value!.Credits.Count==0&&limits.Value.Plan=="Plus","hide zero balance");
         var bucket=new{primary=new{usedPercent=110,windowDurationMins=300,resetsAt=(long?)null}};
         limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{},rateLimitsByLimitId=new{codex=bucket,other=bucket},
@@ -274,14 +316,21 @@ partial class MainWindow {
         Click("Clear Watching");Assert(watching.Count==0&&Pins.Length==0,"clear watching");
         var saved=JsonSerializer.Deserialize<Options>(JsonSerializer.Serialize(opt))!;
         Assert(Migrate(saved).Pinned!.Length==0,"persist empty layout");
+        opt=opt with{CategoryOrder=Catalog.Categories};
         SetPins(["cpu.temp","gpu.temp","ram","codex.5h","codex.weekly"]);
         data.hw=new("CPU","GPU",45,67,77,89,42,1800,8192);
-        for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),63,45+12*Math.Sin(i*.07),67+16*Math.Cos(i*.1),35));
+        for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),63,45+12*Math.Sin(i*.07),67+16*Math.Cos(i*.1),35,90+30*Math.Sin(i*.1),77,42+20*Math.Sin(i*.08),Vram:100d*1800/8192));
         opt=opt with{Light=false};
         limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{
             primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
             secondary=new{usedPercent=72,windowDurationMins=10080,resetsAt=reset}}}));
         await Shot("dashboard");
+        Click("CPU Package");await Shot("cpu-fixture");
+        Click("GPU temperature");await Shot("gpu-fixture");
+        ClosePanel();Click("Edit Metrics");await Shot("editor-groups");
+        Assert(!handles["ram"].IsEnabled&&handles["Memory"].IsEnabled,"singleton item and group");
+        Click("Watch VRAM");ClosePanel();await Shot("watch-example");
+        Click("Clear Watching");
         ToggleCompact();await Shot("bar");
         File.WriteAllText("checks/result.txt","Passed");
     }

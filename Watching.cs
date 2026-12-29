@@ -10,9 +10,9 @@ partial class MainWindow {
     void Inspect(Metric m){
         if(selected==m.Id&&side!=null){ClosePanel();return;}
         selected=m.Id;
-        if(m.Detail==Detail.Codex){EnableCodex();OpenPanel("Codex");return;}
+        if(m.Detail==Detail.Codex)EnableCodex();
         byCommit=m.Id=="commit";
-        ChangePage(m.Detail!=Detail.Memory);
+        OpenPanel(m.Detail.Label());
     }
     void Watch(string id){
         if(Pins.Contains(id)||watching.Contains(id))return;
@@ -22,11 +22,11 @@ partial class MainWindow {
     void RefreshWatching(){
         RenderResident();ClampPosition();RenderPanel();
     }
-    FrameworkElement WatchAction(string id){
+    FrameworkElement WatchAction(string id,bool editor=false){
         var metric=Catalog.All[id];
         if(Pins.Contains(id))return new Border();
-        if(watching.Contains(id))return Btn("−","Stop watching "+metric.Name,()=>{watching.Remove(id);RefreshWatching();},true,24);
-        return Btn("+","Watch "+metric.Name,()=>Watch(id),false,24);
+        if(watching.Contains(id))return Btn(editor?"Stop":"−","Stop watching "+metric.Name,()=>{watching.Remove(id);RefreshWatching();},true,editor?54:24);
+        return Btn(editor?"Watch":"+","Watch "+metric.Name,()=>Watch(id),false,editor?54:24);
     }
     void AppendWatching(StackPanel list,bool bar){
         if(watching.Count==0)return;

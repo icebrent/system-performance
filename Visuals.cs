@@ -14,14 +14,20 @@ static class Design {
     public static SolidColorBrush B(string name){
         string key=(Light?"light":"dark");
         if(cache.TryGetValue(key+name,out var brush))return brush;
-        var c=(Color)ColorConverter.ConvertFromString(Data.GetProperty(key).GetProperty(name).GetString()!);
+        // Local category accents supplement the shared Monitor v1 palette.
+        string hex=name switch{
+            "cpu"=>Light?"#7952C7":"#B69CFF",
+            "memory"=>Light?"#087F96":"#58D3E8",
+            _=>Data.GetProperty(key).GetProperty(name).GetString()!
+        };
+        var c=(Color)ColorConverter.ConvertFromString(hex);
         if(name=="bg")c.A=255;
         brush=new(c);brush.Freeze();
         return cache[key+name]=brush;
     }
     public static string Tone(int level)=>level switch {3=>"danger",1 or 2=>"warning",_=>"green"};
 }
-sealed class Meter(bool ring=false):FrameworkElement {
+sealed class Meter(bool ring=false,bool quota=false):FrameworkElement {
     double value;
     double? marker;
     string color="blue";
@@ -42,10 +48,13 @@ sealed class Meter(bool ring=false):FrameworkElement {
             }
             return;
         }
-        double r=Math.Min(w,h)/2-6;
+        double thickness=quota?7:9;
+        double r=Math.Min(w,h)/2-(quota?3.5:6);
+        if(r<=0)return;
         var center=new Point(w/2,h/2);
-        d.DrawEllipse(null,new(Design.B("line"),9),center,r,r);
-        var pen=new Pen(Design.B(color),9){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
+        d.DrawEllipse(null,new(Design.B("line"),thickness),center,r,r);
+        var pen=new Pen(Design.B(color),thickness);
+        if(!quota)pen.StartLineCap=pen.EndLineCap=PenLineCap.Round;
         if(value==100)d.DrawEllipse(null,pen,center,r,r);
         else if(value>0){
             var a=value*Math.PI/50;
@@ -55,6 +64,11 @@ sealed class Meter(bool ring=false):FrameworkElement {
                 g.ArcTo(new(center.X+r*Math.Sin(a),center.Y-r*Math.Cos(a)),new(r,r),0,value>50,SweepDirection.Clockwise,true,false);
             }
             d.DrawGeometry(null,pen,path);
+        }
+        if(marker is double time){
+            double angle=time*Math.PI/50;
+            var radial=new Vector(Math.Sin(angle),-Math.Cos(angle));
+            d.DrawLine(new(Design.B("text"),2),center+radial*(r-7),center+radial*(r+5));
         }
     }
 }

@@ -25,10 +25,18 @@ record Metric(string Id,string Name,string Short,string Unit,Source Source,Detai
         string status=sample==null?"Loading…":value==null?Id=="cpu.temp"?"CPU temperature unavailable · Check Preferences":"Unavailable":
             level switch{1=>"Elevated",2=>"High",3=>"Critical",_=>"Current"};
         return new(value,at,value!=null?value.Value.ToString(Format)+Unit:"—",
-            value==null?"muted":level>0?Design.Tone(level):Detail==Detail.Cpu?"green":"blue",status);
+            value==null?"muted":level>0?Design.Tone(level):Detail.Accent(),status);
     }
 }
 static class Catalog {
+    public static readonly string[] Categories=["CPU","GPU","Memory","Codex"];
+    public static string Label(this Detail detail)=>detail switch{
+        Detail.Cpu=>"CPU",Detail.Gpu=>"GPU",_=>detail.ToString()
+    };
+    public static string Accent(this Detail detail)=>detail switch{
+        Detail.Cpu=>"cpu",Detail.Gpu=>"blue",Detail.Memory=>"memory",_=>"green"
+    };
+    public static string Category(string id)=>All[id].Detail.Label();
     static readonly Metric[] definitions=[
         new("ram","RAM","RAM","%",Source.Memory,Detail.Memory,Plot.Meter,s=>s.Ram),
         new("commit","Committed","Commit","%",Source.Memory,Detail.Memory,Plot.Meter,s=>s.Commit),

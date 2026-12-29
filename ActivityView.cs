@@ -8,53 +8,60 @@ using static Design;
 
 partial class MainWindow {
     int monthsBack;
+    static string CompactTokens(long n){
+        decimal value=n;
+        string[] units=["","K","M","B","T"];
+        int i=0;
+        while(i<units.Length-1&&Math.Round(value,2,MidpointRounding.AwayFromZero)>=1000){
+            value/=1000;i++;
+        }
+        return Math.Round(value,2,MidpointRounding.AwayFromZero).ToString("#,0.##")+units[i];
+    }
     void AddUsage(StackPanel panel){
         var account=codex.Limits.Value;
         var endpoint=codex.Activity;
         var today=DateOnly.FromDateTime(DateTime.Today);
-        void Note(string text,string color="muted"){
-            var note=Text(text,11,color);
-            note.TextWrapping=TextWrapping.Wrap;
-            note.Margin=new(0,4,0,0);
-            panel.Children.Add(note);
+        var plan=new Border{Background=B("line"),CornerRadius=new(6),Padding=new(7,1,7,1),
+            Child=Text(account?.Plan??"",11,"blue",true),Visibility=string.IsNullOrEmpty(account?.Plan)?Visibility.Collapsed:Visibility.Visible};
+        var tokens=Stack(Row(Text(endpoint.Stale?"Token usage · Last known":"Token usage",13,
+            endpoint.Stale?"warning":"text",true),plan,19));
+        panel.Children.Add(Card(tokens));
+        if(endpoint.Value is not {} usage){
+            tokens.Children.Add(Text(endpoint.Error==null?"Loading usage…":"Usage unavailable",12,"muted"));
+            return;
         }
-        if(account!=null){
-            if(account.Warnings.Count>0)Note(string.Join(" · ",account.Warnings),"warning");
-            if(account.Credits.Count>0)Note(string.Join(" · ",account.Credits));
-        }
-        panel.Children.Add(Row(Text("Token usage",14,"text",true),Text(account?.Plan??"",12,"blue",true),32));
-        var status=Text(endpoint.Status,11,endpoint.Error==null?"muted":"warning");
-        status.ToolTip="Official · account/usage/read\n"+endpoint.Status;
-        status.TextWrapping=TextWrapping.Wrap;
-        panel.Children.Add(status);
-        if(endpoint.Value is not {} usage)return;
         var month=usage.Month(today);
-        var summary=Stack();
-        void Stat(string label,string value,string? tip=null){
-            var row=Row(Text(label,12,"muted"),Text(value,13,"text",true),21);
-            row.ToolTip=tip;
-            summary.Children.Add(row);
+        var summary=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new(0,6,0,0)};
+        void Total(string label,long value,bool right=false){
+            var column=Stack(Text(label,12,"muted"),Text(CompactTokens(value),20,"text",true));
+            if(right)column.HorizontalAlignment=HorizontalAlignment.Right;
+            foreach(TextBlock t in column.Children)t.TextAlignment=right?TextAlignment.Right:TextAlignment.Left;
+            column.ToolTip=$"{value:N0} tokens"+(right?"":"\nCalculated from official daily activity");
+            summary.Children.Add(column);
         }
-        if(usage.Daily.TryGetValue(today,out long current))Stat("Today",current.ToString("N0"));
-        if(month.Total!=null)Stat(month.Partial?"Month to date · partial":"Month to date",$"{month.Total:N0}","Calculated from official daily activity");
-        if(usage.Lifetime!=null)Stat("Lifetime",$"{usage.Lifetime:N0}");
-        panel.Children.Add(summary);
+        if(month.Total is long total)Total(month.Partial?"Month to date · partial":"Month to date",total);
+        if(usage.Lifetime is long lifetime)Total("Lifetime",lifetime,true);
+        if(summary.Children.Count>0)tokens.Children.Add(summary);
         if(usage.Available){
             var days=Enumerable.Range(0,28).Select(i=>today.AddDays(i-27)).ToArray();
             long peak=days.Max(day=>usage.Daily.GetValueOrDefault(day));
             string Tip(DateOnly day)=>day.ToString("MMM d, yyyy")+" · "+
                 (usage.Daily.TryGetValue(day,out var n)?$"{n:N0} tokens":"Not provided");
-            var bars=Inline();
+            var bars=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new(0,7,0,0)};
             foreach(var day in days){
-                var cell=new Grid{Height=44,Width=12,ToolTip=Tip(day),Background=Brushes.Transparent};
+                var cell=new Grid{Height=36,ToolTip=Tip(day),Background=Brushes.Transparent};
                 if(usage.Daily.TryGetValue(day,out long value)){
-                    cell.Children.Add(new Border{Height=value==0?2:Math.Max(4,44*Math.Sqrt((double)value/peak)),
-                        Width=9,CornerRadius=new(2),Background=B(value==0?"line":"blue"),VerticalAlignment=VerticalAlignment.Bottom});
+                    cell.Children.Add(new Border{Height=value==0?2:Math.Max(4,36*Math.Sqrt((double)value/peak)),
+                        Margin=new(1.5,0,1.5,0),CornerRadius=new(2),Background=B(value==0?"line":"blue"),VerticalAlignment=VerticalAlignment.Bottom});
                 }
                 bars.Children.Add(cell);
             }
-            panel.Children.Add(Row(Text("Last 28 days",11,"muted"),Text("Tokens",11,"muted"),24));
-            panel.Children.Add(bars);
+            tokens.Children.Add(bars);
+            var axis=Row(Text(days[0].ToString("MMM d"),11,"muted"),Text("Today",11,"muted"),18);
+            var scale=Centered("Last 28 days · √ scale",11,"muted");
+            Grid.SetColumnSpan(scale,2);
+            axis.Children.Add(scale);
+            tokens.Children.Add(axis);
             var first=today.AddDays(1-today.Day);
             var earliest=usage.Daily.Keys.DefaultIfEmpty(today).Min();
             int distance=(first.Year-earliest.Year)*12+first.Month-earliest.Month;
@@ -67,35 +74,50 @@ partial class MainWindow {
             prev.IsEnabled=earliest<start;next.IsEnabled=monthsBack>0;
             if(!prev.IsEnabled)prev.Opacity=.35;
             if(!next.IsEnabled)next.Opacity=.35;
-            panel.Children.Add(Row(Text("Activity",14,"text",true),
-                Inline(prev,Text($"{start:MMM yyyy} – {end:MMM yyyy}",11,"muted"),next),34));
-            var heat=new Canvas{Height=94,Width=336};
+            prev.Width=next.Width=24;
+            ((TextBlock)prev.Content).FontSize=((TextBlock)next.Content).FontSize=16;
+            prev.Height=next.Height=20;
+            var range=Text($"{start:MMM}–{end:MMM yyyy}",11,"muted");
+            range.ToolTip=$"{start:MMM d, yyyy} – {end:MMM d, yyyy}";
+            var active=Centered(usage.Daily.Count==0?"":$"{page.Length} active days",11,"muted");
+            active.ToolTip=range.ToolTip;
+            var activity=Stack(Row(Inline(Text("Activity",13,"text",true),
+                new Border{Margin=new(30,0,0,0),Child=active}),Inline(prev,range,next),20));
+            var heat=new Canvas{Height=96,Width=322,Margin=new(0,7,0,0)};
+            int weeks=(end.DayNumber-start.DayNumber+(int)start.DayOfWeek)/7+1;
+            double step=322d/weeks;
             var max=page.Select(k=>k.Value).DefaultIfEmpty().Max();
             int offset=(int)start.DayOfWeek;
             for(var day=start;day<=end;day=day.AddDays(1)){
                 int i=day.DayNumber-start.DayNumber+offset;
                 bool known=usage.Daily.TryGetValue(day,out var n);
-                var cell=new Border{Width=10,Height=9,CornerRadius=new(2),ToolTip=Tip(day),
+                var cell=new Border{Width=step-2,Height=9,CornerRadius=new(2),ToolTip=Tip(day),
                     Background=known?B(n>0?"green":"line"):Brushes.Transparent,
                     Opacity=n==0?1:((double)n/max) switch{>=.75=>1,>=.5=>.78,>=.25=>.56,_=>.34},
                     BorderBrush=B("line"),BorderThickness=new(known?0:1)};
-                Canvas.SetLeft(cell,i/7*12);Canvas.SetTop(cell,i%7*11);
+                Canvas.SetLeft(cell,i/7*step);Canvas.SetTop(cell,i%7*11);
                 heat.Children.Add(cell);
                 if(day.Day==1){
                     var label=Text(day.ToString("MMM"),10,"muted");
-                    Canvas.SetLeft(label,i/7*12);Canvas.SetTop(label,78);
+                    Canvas.SetLeft(label,Math.Min(296,i/7*step));Canvas.SetTop(label,78);
                     heat.Children.Add(label);
                 }
             }
-            panel.Children.Add(heat);
-            Note($"{page.Length} active days · {start:MMM d, yyyy} – {end:MMM d, yyyy}");
-        }else Note("Daily activity unavailable");
-        var stats=new[]{
-            usage.Peak==null?null:$"Peak day {usage.Peak:N0}",
-            usage.Current==null?null:$"Streak {usage.Current:N0}d",
-            usage.Longest==null?null:$"Best {usage.Longest:N0}d",
-            usage.Turn==null?null:"Longest turn "+Usage.Duration(usage.Turn.Value)};
-        Note(string.Join(" · ",stats.Where(x=>x!=null)));
-        if(account?.Models.Count>0)Note(string.Join(" · ",account.Models));
+            activity.Children.Add(heat);
+            panel.Children.Add(Card(activity));
+        }else tokens.Children.Add(Text("Daily activity unavailable",12,"muted"));
+        var stats=Stack();
+        void Stat(string name,long? value,string? formatted=null){
+            if(value is not long n)return;
+            var row=Row(Text(name,12,"muted"),Text(formatted??CompactTokens(n),12,"text",true),17);
+            if(formatted==null)row.ToolTip=$"{n:N0} tokens";
+            stats.Children.Add(row);
+        }
+        Stat("Peak day",usage.Peak);
+        Stat("Streak",usage.Current,$"{usage.Current:N0} days");
+        Stat("Longest streak",usage.Longest,$"{usage.Longest:N0} days");
+        if(usage.Turn is long turn)Stat("Longest turn",turn,Usage.Duration(turn));
+        if(stats.Children.Count>0)panel.Children.Add(Card(stats));
+        if(account?.Models.Count>0)tokens.ToolTip=string.Join(" · ",account.Models);
     }
 }
