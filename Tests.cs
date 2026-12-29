@@ -182,6 +182,18 @@ partial class MainWindow {
         for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),58+8*Math.Sin(i*.07),42,52,10));
         await Shot("fixture",1.5);
         opt=opt with{Sensors=true};data.hw=null;history.Clear();await Shot("empty");
+        var limits=codex.Limits;
+        var reset=DateTimeOffset.UtcNow.AddDays(3.5).ToUnixTimeSeconds();
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{
+            primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
+            secondary=new{usedPercent=72,windowDurationMins=10080,resetsAt=reset}}}));
+        Assert(codex.Find("codex.weekly")!.Marker(DateTimeOffset.UtcNow) is >49 and <51,"weekly time");
+        Assert(codex.Find("codex.5h")!.Remaining==83,"5h");
+        ClosePanel();SetPins(["codex.5h","codex.weekly"]);await Shot("quota");
+        Click("Codex Weekly");await Shot("limits");
+        limits.Accept(JsonSerializer.SerializeToElement(new{}));
+        Assert(limits.Stale&&codex.Find("codex.5h")!.Remaining==83,"last known");
+        await Shot("stale");
         File.WriteAllText("checks/result.txt","Passed");
     }
     static void SaveFrame(Visual visual,string name,double w,double h,double scale){

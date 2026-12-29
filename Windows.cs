@@ -78,6 +78,7 @@ partial class MainWindow {
         side.Opacity=Opacity;
         var body=Stack();
         if(settingsOpen)body=Preferences();
+        else if(panelName=="Codex")body=CodexPage();
         else if(panelName=="Edit Metrics")body=Editor();
         else {
             var tabs=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
@@ -100,7 +101,7 @@ partial class MainWindow {
         if(side==null||!double.IsFinite(Left))return;
         var area=WorkArea();
         double w=Math.Min(area.Width,settingsOpen?246:panelName=="Edit Metrics"?300:378);
-        double h=Math.Min(area.Height,settingsOpen?228:panelName=="Edit Metrics"?486:676);
+        double h=Math.Min(area.Height,settingsOpen?228:panelName=="Edit Metrics"?130+Catalog.All.Count*36:676);
         double x=Left,y=Top;
         if(opt.BarMode){
             double above=Top-area.Top-8,below=area.Bottom-Top-Height-8;

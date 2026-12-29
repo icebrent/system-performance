@@ -10,6 +10,7 @@ partial class MainWindow {
     void Inspect(Metric m){
         if(selected==m.Id&&side!=null){ClosePanel();return;}
         selected=m.Id;
+        if(m.Detail==Detail.Codex){EnableCodex();OpenPanel("Codex");return;}
         byCommit=m.Id=="commit";
         ChangePage(m.Detail!=Detail.Memory);
     }

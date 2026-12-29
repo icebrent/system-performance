@@ -76,6 +76,7 @@ partial class MainWindow {
     }
     FrameworkElement Tile(Metric m,bool temporary=false){
         bool bar=opt.BarMode;
+        if(m.Source==Source.Codex)EnableCodex();
         var b=Btn("",m.Name,()=>Inspect(m));
         b.Padding=new(0);
         b.Height=bar?34:40;
@@ -98,10 +99,11 @@ partial class MainWindow {
         body.Width=w;
         b.Content=body;
         residentUpdates.Add(()=>{
-            var r=m.Read(data);
+            var q=m.Source==Source.Codex?codex.Find(m.Id):null;
+            var r=m.Source==Source.Codex?ReadQuota(q):m.Read(data);
             value.Text=r.Text;
-            value.Foreground=B(r.Tone is "warning" or "danger"?r.Tone:"text");
-            if(m.Plot==Plot.Meter)meter.Set(r.Value,r.Tone);
+            value.Foreground=B(m.Source==Source.Codex||r.Tone is "warning" or "danger"?r.Tone:"text");
+            if(m.Plot==Plot.Meter)meter.Set(r.Value,r.Tone,codex.Limits.Stale?null:q?.Marker(DateTimeOffset.Now));
             else if(!bar)trend.InvalidateVisual();
             b.ToolTip=$"{m.Name} · {r.Status}\n{m.Source}  {r.At?.ToLocalTime():HH:mm:ss}";
         });

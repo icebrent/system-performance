@@ -118,7 +118,7 @@ partial class MainWindow:Window {
             }else{timer.Start();await SampleNow();}
         };
         Closed+=(_,_)=>{
-            closed=true;timer.Stop();
+            closed=true;timer.Stop();quotaTimer.Stop();codex.Dispose();
             Remember();
             tray?.Dispose();data.Dispose();
         };

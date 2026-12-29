@@ -34,3 +34,7 @@ $p.ExitCode
 传感器库使用 [LibreHardwareMonitor 0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) 官方未修改的 NuGet 二进制，许可 [MPL 2.0](https://www.mozilla.org/MPL/2.0/)。完整依赖版本见 packages.lock.json。驱动由系统独立安装，不包含在发布目录中。
 
 点击同一指标、Esc 或关闭按钮收起详情。详情中的 + 临时加入 Watching，− 移除，Clear 清空，图钉转为常驻。Watching 仅保留到退出。编辑器中点击可选指标名称可直接查看详情。
+
+## Codex
+
+首次查看或启用 Codex 后，每分钟独立刷新。通过 PATH 中的原生 codex.exe（支持 npm vendor）启动 app-server --listen stdio://，使用 account/rateLimits/read。官方 CLI 负责认证和访问后端，本程序不读取凭证、不扫描会话、不持久化响应。5h 和 Weekly 显示剩余百分比。Weekly 短线为一周剩余时间比例，悬停查看差值和消耗倍率。失败时 ~ 表示 Last known，隐藏时间刻度。

@@ -23,8 +23,10 @@ static class Design {
 }
 sealed class Meter(bool ring=false):FrameworkElement {
     double value;
+    double? marker;
     string color="blue";
-    public void Set(double? pct,string tone="blue"){
+    public void Set(double? pct,string tone="blue",double? tick=null){
+        marker=tick;
         Visibility=pct==null?Visibility.Hidden:Visibility.Visible;
         value=Math.Clamp(pct??0,0,100);color=tone;InvalidateVisual();
     }
@@ -34,6 +36,10 @@ sealed class Meter(bool ring=false):FrameworkElement {
         if(!ring){
             d.DrawRoundedRectangle(Design.B("line"),null,new Rect(0,0,w,h),h/2,h/2);
             if(value>0)d.DrawRoundedRectangle(Design.B(color),null,new Rect(0,0,w*value/100,h),h/2,h/2);
+            if(marker is double p){
+                double x=Math.Clamp(w*p/100,1,w-1);
+                d.DrawLine(new(Design.B("text"),2),new(x,-2),new(x,h+2));
+            }
             return;
         }
         double r=Math.Min(w,h)/2-6;

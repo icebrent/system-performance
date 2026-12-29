@@ -29,7 +29,9 @@ static class Catalog {
         new("gpu.hot","GPU Hot Spot","Hot"," °C",Source.Hardware,Detail.Gpu,Plot.Trend,s=>s.Hot,"F1"),
         new("gpu.power","GPU power","Power"," W",Source.Hardware,Detail.Gpu,Plot.Trend,s=>s.Power,"F1"),
         new("gpu.load","GPU usage","GPU","%",Source.Hardware,Detail.Gpu,Plot.Meter,s=>s.Load),
-        new("vram","VRAM","VRAM","%",Source.Hardware,Detail.Gpu,Plot.Meter,s=>s.Vram)
+        new("vram","VRAM","VRAM","%",Source.Hardware,Detail.Gpu,Plot.Meter,s=>s.Vram),
+        new("codex.5h","Codex 5h","5h","%",Source.Codex,Detail.Codex,Plot.Meter,_=>null),
+        new("codex.weekly","Codex Weekly","Weekly","%",Source.Codex,Detail.Codex,Plot.Meter,_=>null)
     ];
     public static readonly IReadOnlyDictionary<string,Metric> All=definitions.ToDictionary(x=>x.Id);
 }
