@@ -55,13 +55,14 @@ partial class MainWindow {
         side?.Close();
     }
     void OpenPanel(string name){
+        if(name is "Edit Metrics" or "Preferences")selected=null;
         panelName=name;
         if(side==null){
             side=new Window{Owner=this,ShowInTaskbar=false,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
                 AllowsTransparency=true,Background=Brushes.Transparent,FontFamily=FontFamily,UseLayoutRounding=true,
                 ShowActivated=!test};
             side.PreviewKeyDown+=Escape;
-            side.Closed+=(_,_)=>{cancelDrag?.Invoke();side=null;panelName=null;updates.Clear();};
+            side.Closed+=(_,_)=>{cancelDrag?.Invoke();side=null;panelName=null;selected=null;updates.Clear();};
             side.Deactivated+=(_,_)=>{if(settingsOpen)Dispatcher.InvokeAsync(()=>{if(settingsOpen&&side?.IsActive==false)ClosePanel();});};
         }
         RenderPanel();
@@ -80,12 +81,12 @@ partial class MainWindow {
         else if(panelName=="Edit Metrics")body=Editor();
         else {
             var tabs=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
-            tabs.Children.Add(Btn("Memory","Memory",()=>ChangePage(false),!opt.Sensors));
-            tabs.Children.Add(Btn("Sensors","Sensors",()=>ChangePage(true),opt.Sensors));
+            tabs.Children.Add(Btn("Memory","Memory",()=>{selected=null;ChangePage(false);},!opt.Sensors));
+            tabs.Children.Add(Btn("Sensors","Sensors",()=>{selected=null;ChangePage(true);},opt.Sensors));
             body.Children.Add(tabs);
             if(opt.Sensors)Sensors(body);else MemoryPage(body);
         }
-        var head=Row(Text(panelName!,14,"text",true),IconButton(Cross,settingsOpen?"Close preferences":"Close panel",ClosePanel),28);
+        var head=Row(Text(selected==null?panelName!:Catalog.All[selected].Name,14,"text",true),IconButton(Cross,settingsOpen?"Close preferences":"Close panel",ClosePanel),28);
         var frame=new DockPanel();
         DockPanel.SetDock(head,Dock.Top);
         frame.Children.Add(head);

@@ -6,7 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ApplicationIcon>assets/monitor.ico</ApplicationIcon>
-    <Product>System Performance</Product>
+    <ApplicationManifest>app.manifest</ApplicationManifest><Product>System Performance</Product>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

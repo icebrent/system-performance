@@ -32,3 +32,5 @@ $p.ExitCode
 项目内含 [Monitor 系列参数快照](assets/design-tokens.json)，对应本机同级目录的 `common-spec/monitor-series/MONITOR_SERIES.md`。构建时若存在同级 Monitor v1 参数文件，会校验两份快照的哈希，运行时仅使用嵌入资源。为保证对比度，WPF 默认使用同色不透明背景，可选 90% 整窗透明，无背景模糊。icon.ps1 为图标可编辑绘制源，按 9 个目标尺寸直接生成 PNG 帧及 ICO。
 
 传感器库使用 [LibreHardwareMonitor 0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) 官方未修改的 NuGet 二进制，许可 [MPL 2.0](https://www.mozilla.org/MPL/2.0/)。完整依赖版本见 packages.lock.json。驱动由系统独立安装，不包含在发布目录中。
+
+点击同一指标、Esc 或关闭按钮收起详情。详情中的 + 临时加入 Watching，− 移除，Clear 清空，图钉转为常驻。Watching 仅保留到退出。编辑器中点击可选指标名称可直接查看详情。

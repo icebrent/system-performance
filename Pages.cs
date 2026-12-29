@@ -13,7 +13,7 @@ partial class MainWindow {
         percent.HorizontalAlignment=HorizontalAlignment.Center;
         gauge.Children.Add(ring);gauge.Children.Add(percent);
         updates.Add(()=>ring.Set(mem?.RamPct??0,RamTone()=="green"?"blue":RamTone()));
-        var summary=Stack(Live(RamFree,25,"text",true),
+        var summary=Stack(Row(Live(RamFree,25,"text",true),WatchAction("ram"),36),
             Live(()=>mem==null?"Reading memory…":$"{mem.Used:F1} of {mem.Ram:F1} GiB in use",13,"muted"),
             Live(()=>mem==null?"—":Memory.Level(mem.RamPct,false) switch{0=>"●  Healthy",1=>"●  Elevated",2=>"●  High",_=>"●  Critical"},13,"green",true,RamTone));
         summary.VerticalAlignment=VerticalAlignment.Center;
@@ -23,7 +23,7 @@ partial class MainWindow {
         var committed=Bar(()=>mem?.CommitPct??0,CommitTone);
         committed.Margin=new(0,6,0,5);
         var commitCard=Card(Stack(Row(Inline(Text("Committed   ",14,"text",true),Live(()=>mem==null?"—":$"{mem.CommitPct:F1}%",14,"text",true,CommitTone)),
-            Live(()=>mem==null?"—":$"{mem.Commit:F1} / {mem.Limit:F1} GiB",13,"muted"),20),committed,
+            Inline(Live(()=>mem==null?"—":$"{mem.Commit:F1} / {mem.Limit:F1} GiB",12,"muted"),WatchAction("commit")),26),committed,
             Row(Live(CommitFree,12,"muted"),Live(()=>mem==null?"":Memory.Level(mem.CommitPct,true) switch{0=>"Healthy",1=>"Elevated",2=>"High",_=>"Critical"},12,"green",true,CommitTone),17)));
         panel.Children.Add(commitCard);
         updates.Add(()=>commitCard.ToolTip=metrics.PageFile);
@@ -78,10 +78,12 @@ partial class MainWindow {
         footer.ToolTip="Scroll to see more apps. Hover over an app to see process IDs.";
     }
     string Power()=>hw?.Power is float n?$"{n:F1} W":"—";
-    Grid SensorRow(string name,Func<string> get)=>Row(Text(name,13,"muted"),Live(get,14,"text",true),28);
+    Grid SensorRow(string id,string name,Func<string> get)=>Row(Text(name,13,"muted"),Inline(Live(get,14,"text",true),WatchAction(id)),28);
     void Sensors(StackPanel panel){
         Grid Header(string name,Func<string> model,string tone)=>Row(Text(name+"    ",15,tone,true),Live(model,12,"muted"),24,true);
-        Grid MainValue(Func<string> temp,Func<string> usage)=>Row(Live(temp,26,"text",true),Live(usage,14,"text",true),40);
+        Grid MainValue(string prefix,Func<string> temp,Func<string> usage)=>Row(
+            Inline(Live(temp,26,"text",true),WatchAction(prefix+".temp")),
+            Inline(Live(usage,14,"text",true),WatchAction(prefix+".load")),40);
         string Stats(Func<Sample,double?> select){
             var values=history.Select(select).OfType<double>().ToArray();
             return values.Length==0?"No temperature data":$"Min {values.Min():0.#}°     Avg {values.Average():0.#}°     Max {values.Max():0.#}°";
@@ -98,16 +100,19 @@ partial class MainWindow {
             prompt.Visibility=loadChart.Visibility=missing?Visibility.Visible:Visibility.Collapsed;
             stats.Visibility=cpuChart.Visibility=missing?Visibility.Collapsed:Visibility.Visible;
         });
-        panel.Children.Add(Card(Stack(Header("CPU",()=>hw?.Cpu??"Detecting…","green"),
-            MainValue(()=>Temp(CurrentPackage),()=>"Usage  "+Pct(mem?.Cpu)),cpuName,cpuChart,loadChart,stats,prompt)));
+        var cpuCard=Card(Stack(Header("CPU",()=>hw?.Cpu??"Detecting…","green"),
+            MainValue("cpu",()=>Temp(CurrentPackage),()=>"Usage  "+Pct(mem?.Cpu)),cpuName,cpuChart,loadChart,stats,prompt));
         var vram=Bar(()=>hw?.Total>0?100d*(hw.Used??0)/hw.Total.Value:0,()=>"blue");
         vram.Margin=new(0,4,0,4);
-        panel.Children.Add(Card(Stack(Header("GPU",()=>hw?.Gpu??"Detecting…","blue"),
-            MainValue(()=>Temp(hw?.Core),()=>"Usage  "+Pct(hw?.Load)),Text("GPU temperature · 5 min",12,"muted"),
+        var gpuCard=Card(Stack(Header("GPU",()=>hw?.Gpu??"Detecting…","blue"),
+            MainValue("gpu",()=>Temp(hw?.Core),()=>"Usage  "+Pct(hw?.Load)),Text("GPU temperature · 5 min",12,"muted"),
             Chart(s=>s.GpuTemp,"blue","°C",65),Row(Text("Last 5 min",11,"muted"),Live(()=>Stats(s=>s.GpuTemp),11,"muted"),27),
             new Border{Background=B("line"),Height=1,Margin=new(0,4,0,4)},
-            SensorRow("GPU Hot Spot",()=>Temp(hw?.Hot)),SensorRow("GPU power",Power),
-            SensorRow("Dedicated GPU memory",()=>hw?.Used!=null&&hw.Total!=null?$"{hw.Used/1024:F2} / {hw.Total/1024:F1} GiB":"—"),vram)));
+            SensorRow("gpu.hot","GPU Hot Spot",()=>Temp(hw?.Hot)),SensorRow("gpu.power","GPU power",Power),
+            SensorRow("vram","VRAM",()=>hw?.Used!=null&&hw.Total!=null?$"{hw.Used/1024:F2} / {hw.Total/1024:F1} GiB":"—"),vram));
+        bool gpu=selected!=null&&Catalog.All[selected].Detail==Detail.Gpu;
+        panel.Children.Add(gpu?gpuCard:cpuCard);
+        panel.Children.Add(gpu?cpuCard:gpuCard);
         panel.Children.Add(Row(Live(()=>hw==null?"Loading…":hw.Error.Length>0?"Sensor error · "+hw.Error:
             hw.Core==null?"No NVIDIA sensors detected":hw.Hot==null?"Hot spot unavailable":"LibreHardwareMonitor",11,"muted"),
             Text("2 s refresh",11,"muted"),29));

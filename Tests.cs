@@ -157,6 +157,17 @@ partial class MainWindow {
         var dock=(DockPanel)((Border)Content).Child;
         dock.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,0){RoutedEvent=Mouse.MouseEnterEvent});
         UpdateLayout();SaveFrame((Visual)Content,"hover",Width,Height,1);
+        var bounds=new Rect(Left,Top,Width,Height);
+        Click("GPU temperature");
+        Assert(bounds==new Rect(Left,Top,Width,Height),"stable resident");
+        Click("Watch VRAM");Assert(watching.Count==1&&!Pins.Contains("vram"),"watch");
+        await Shot("gpu-detail");
+        ToggleCompact();Assert(selected=="gpu.temp"&&watching.Count==1,"keep detail");
+        Click("GPU temperature");Assert(side==null,"toggle detail");
+        await Shot("watch-bar");
+        ToggleCompact();await Shot("watch");
+        Click("Pin VRAM");Assert(watching.Count==0&&Pins.Last()=="vram","promote");
+        SetPins(legacy.Pinned);
         var origin=Left;
         ToggleCompact();await Shot("status");
         ToggleCompact();Assert(Left==origin,"position");

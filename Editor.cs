@@ -104,7 +104,7 @@ partial class MainWindow {
         }
         list.Children.Add(Row(Text("Available Metrics",12,"blue",true),Text("",11),34));
         foreach(var metric in Catalog.All.Values.Where(m=>!original.Contains(m.Id))){
-            list.Children.Add(Row(Text(metric.Name),Btn("+","Pin "+metric.Name,()=>Change([..original,metric.Id]),true,32),36));
+            list.Children.Add(Row(Btn(metric.Name,"Inspect "+metric.Name,()=>Inspect(metric)),Inline(WatchAction(metric.Id),Btn("Pin","Pin "+metric.Name,()=>Change([..original,metric.Id]),true,40)),36));
         }
         return list;
     }

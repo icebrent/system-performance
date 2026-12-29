@@ -16,6 +16,7 @@ partial class MainWindow {
     }
     void SetPins(string[] ids){
         opt=opt with{Pinned=ids};
+        watching.RemoveAll(ids.Contains);
         RenderResident();
         ClampPosition();
         Remember();
@@ -59,6 +60,7 @@ partial class MainWindow {
         if(bar)list.Orientation=Orientation.Horizontal;
         foreach(string id in Pins)list.Children.Add(Tile(Catalog.All[id]));
         if(Pins.Length==0)list.Children.Add(Btn("Edit Metrics","Choose metrics",()=>OpenPanel("Edit Metrics")));
+        AppendWatching(list,bar);
         var scroll=new ScrollViewer{Content=list,VerticalScrollBarVisibility=bar?ScrollBarVisibility.Disabled:ScrollBarVisibility.Hidden,
             HorizontalScrollBarVisibility=bar?ScrollBarVisibility.Hidden:ScrollBarVisibility.Disabled};
         if(bar)scroll.PreviewMouseWheel+=(_,e)=>{scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-Math.Sign(e.Delta)*112);e.Handled=true;};
@@ -72,15 +74,15 @@ partial class MainWindow {
         UpdateView();
         PlacePanel();
     }
-    FrameworkElement Tile(Metric m){
+    FrameworkElement Tile(Metric m,bool temporary=false){
         bool bar=opt.BarMode;
-        var b=Btn("",m.Name,()=>ChangePage(m.Detail!=Detail.Memory));
+        var b=Btn("",m.Name,()=>Inspect(m));
         b.Padding=new(0);
         b.Height=bar?34:40;
         if(bar)b.Margin=new(7,0,7,0);
-        double w=bar?94:238;
+        double w=bar?94:temporary?188:238;
         var value=Text("",bar?12:14,"text",true);
-        var title=Text(bar?m.Short:m.Name,12,"muted");
+        var title=Text(bar||temporary?m.Short:m.Name,12,"muted");
 
         var meter=new Meter{Height=6};
         var trend=new Trend(history,m.Select,m.Detail==Detail.Cpu?"green":"blue",m.Unit){Height=24,Width=60};
