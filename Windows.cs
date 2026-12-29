@@ -116,7 +116,7 @@ partial class MainWindow {
         var area=WorkArea();
         double w=Math.Min(area.Width,settingsOpen?246:panelName=="Edit Metrics"?300:378);
         double h=Math.Min(area.Height,panelName switch{
-            "Preferences"=>228,"Edit Metrics"=>editorHeight,
+            "Preferences"=>205,"Edit Metrics"=>editorHeight,
             "CPU"=>390,"GPU"=>502,"Memory"=>644,_=>676
         });
         var bounds=PanelBounds(area,new(Left,Top,Width,Height),new(w,h),opt.BarMode);
