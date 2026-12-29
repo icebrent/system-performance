@@ -30,8 +30,8 @@ partial class MainWindow {
         var list=Stack();
         var scroll=new ScrollViewer{Content=list,Height=174,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden};
         var head=Row(Text("Top apps",15,"text",true),Inline(
-            Btn("RAM","Private working set",()=>{byCommit=false;Build();},!byCommit,58),
-            Btn("Committed","Private bytes",()=>{byCommit=true;Build();},byCommit,92)),30);
+            Btn("RAM","Private working set",()=>{byCommit=false;RenderPanel();},!byCommit,58),
+            Btn("Committed","Private bytes",()=>{byCommit=true;RenderPanel();},byCommit,92)),30);
         panel.Children.Add(Card(Stack(head,scroll)));
         object? previous=null;
         Group[] groups=[];

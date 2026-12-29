@@ -26,7 +26,8 @@ class Program {
         return app.Run(window);
     }
 }
-record Options(bool Light=false,bool Pin=false,bool Sensors=false,bool Compact=false,double X=-1e5,double Y=-1e5,bool Translucent=false,bool SystemTheme=false);
+record Options(bool Light=false,bool Pin=false,bool Sensors=false,bool Compact=false,double X=-1e5,double Y=-1e5,bool Translucent=false,bool SystemTheme=false,
+    bool BarMode=false,double BarX=-1e5,double BarY=-1e5,string[]? Pinned=null);
 partial class MainWindow:Window {
     static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SystemPerformance");
     readonly bool test;
@@ -69,14 +70,15 @@ partial class MainWindow:Window {
     }
     void ApplySystemTheme(bool light){
         if(!opt.SystemTheme||opt.Light==light)return;
-        bool reopen=settingsOpen;
+
         opt=opt with{Light=light};
         Build();
-        if(reopen)ToggleSettings();
+
     }
     public MainWindow(bool testing,bool testHelper){
         test=testing;
         opt=test?new():Load("settings.json",new Options(SystemTheme:true));
+        opt=Migrate(opt);
         Title="System Performance";
         Icon=System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/monitor.ico"));
         FontFamily=new("Segoe UI, Microsoft YaHei UI, Yu Gothic UI");
@@ -101,14 +103,13 @@ partial class MainWindow:Window {
             });
         };
         Build();
-        Left=opt.X;Top=opt.Y;
-        if(opt.X==-1e5){Left=SystemParameters.WorkArea.Right-Width-24;Top=SystemParameters.WorkArea.Top+44;}
-        ClampPosition();
-        Deactivated+=(_,_)=>{if(settingsOpen)ToggleSettings();};
+        RestorePosition();
+        Loaded+=(_,_)=>{Build();ClampPosition();};
+        DpiChanged+=(_,_)=>Dispatcher.InvokeAsync(()=>{Build();ClampPosition();});
+        LocationChanged+=(_,_)=>PlacePanel();
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible)ClosePanel();};
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized)Hide();};
-        PreviewKeyDown+=(_,e)=>{if(e.Key!=System.Windows.Input.Key.Escape)return;
-            if(settingsOpen){ToggleSettings();e.Handled=true;}
-            else if(opt.Compact)ToggleCompact();};
+        PreviewKeyDown+=Escape;
         timer.Tick+=async(_,_)=>await SampleNow();
         Loaded+=async(_,_)=>{
             if(test){
@@ -118,24 +119,10 @@ partial class MainWindow:Window {
         };
         Closed+=(_,_)=>{
             closed=true;timer.Stop();
-            Save("settings.json",opt with{X=Left,Y=Top});
+            Remember();
             tray?.Dispose();data.Dispose();
         };
     }
-    void ClampPosition(){
-        var area=SystemParameters.WorkArea;
-        var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
-        foreach(var screen in Forms.Screen.AllScreens){
-            var b=screen.WorkingArea;
-            var candidate=new Rect(b.X/dpi.DpiScaleX,b.Y/dpi.DpiScaleY,b.Width/dpi.DpiScaleX,b.Height/dpi.DpiScaleY);
-            if(candidate.Contains(Left+Width/2,Top+20)){area=candidate;break;}
-        }
-        Height=Math.Min(Height,area.Height);
-        Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));
-        Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
-    }
-    void Restore(){Show();WindowState=WindowState.Normal;Activate();}
-    void ToggleCompact(){opt=opt with{Compact=!opt.Compact};Build();ClampPosition();}
     async Task SampleNow(){
         await data.Refresh();
         if(closed)return;

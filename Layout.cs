@@ -74,57 +74,12 @@ partial class MainWindow {
         try{dragMove();}
         catch(InvalidOperationException) when(leftButton()==MouseButtonState.Released){ }
     }
-    void Build(){
-        settingsOpen=false;
-        updates.Clear();
-        Light=opt.Light;Topmost=opt.Pin;
-        if(!test)Opacity=opt.Translucent?0.90:1;
-        Width=opt.Compact?268:378;
-        Height=NormalHeight();
-        var title=Inline(new System.Windows.Shapes.Ellipse{Width=7,Height=7,Fill=B("green"),Margin=new(0,0,7,0)},
-            Text(opt.Compact?(opt.Sensors?"Sensors":"Memory"):Title,12,"text",true));
-        var actions=Toolbar();
-        var drag=Row(title,actions,28);
-        title.Background=Brushes.Transparent;
-        title.MouseLeftButtonDown+=(_,e)=>HandleTitlePress(e.ClickCount,()=>Mouse.LeftButton,DragMove);
-        var panel=Stack();
-        if(opt.Compact) Compact(panel);
-        else {
-            var tabs=new UniformGrid{Columns=2};
-            tabs.Children.Add(Btn("Memory","Memory",()=>ChangePage(false),!opt.Sensors));
-            tabs.Children.Add(Btn("Sensors","Sensors",()=>ChangePage(true),opt.Sensors));
-            panel.Children.Add(Card(tabs,3));
-            if(opt.Sensors)Sensors(panel);else MemoryPage(panel);
-        }
-        var scroller=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        surface=new Grid();
-        surface.Children.Add(scroller);
-        var frame=new DockPanel();
-        DockPanel.SetDock(drag,Dock.Top);
-        frame.Children.Add(drag);
-        frame.Children.Add(surface);
-        Content=new Border{Background=B("bg"),BorderBrush=B("line"),BorderThickness=new(1),Padding=new(opt.Compact?10:Size("spacing","window")),
-            CornerRadius=new(Size("radius",opt.Compact?"compact":"window")),Child=frame};
-        UpdateView();
+    void UpdateView(){
+        foreach(var action in residentUpdates)action();
+        foreach(var action in updates)action();
     }
-    void ChangePage(bool sensors){opt=opt with{Sensors=sensors};Build();ClampPosition();}
-    void UpdateView(){foreach(var action in updates)action();}
     string RamTone()=>mem==null?"muted":Tone(Memory.Level(mem.RamPct,false));
     string CommitTone()=>mem==null?"muted":Tone(Memory.Level(mem.CommitPct,true));
     string RamFree()=>mem==null?"—":$"{mem.Free:F1} GiB free";
     string CommitFree()=>mem==null?"—":$"{mem.Limit-mem.Commit:F2} GiB remaining";
-    void Compact(StackPanel panel){
-        if(opt.Sensors){
-            panel.Children.Add(SensorRow("CPU Package",()=>Temp(CurrentPackage)));
-            panel.Children.Add(SensorRow("GPU",()=>Temp(hw?.Core)));
-            panel.Children.Add(SensorRow("GPU Hot Spot",()=>Temp(hw?.Hot)));
-            panel.Children.Add(SensorRow("GPU power",Power));
-            panel.Children.Add(SensorRow("GPU usage",()=>Pct(hw?.Load)));
-        }else{
-            panel.Children.Add(Row(Live(()=>"RAM  "+Pct(mem?.RamPct),13,"text",true),Live(RamFree,12,"muted"),32));
-            panel.Children.Add(Bar(()=>mem?.RamPct??0,()=>"blue"));
-            panel.Children.Add(Row(Live(()=>"Committed  "+Pct(mem?.CommitPct),13,"text",true),Live(CommitFree,12,"muted"),32));
-            panel.Children.Add(Bar(()=>mem?.CommitPct??0,CommitTone));
-        }
-    }
 }

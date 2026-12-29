@@ -28,7 +28,7 @@ partial class MainWindow {
         var mode=(MenuItem)menu.Items[1];
         var quit=(MenuItem)menu.Items[3];
         toggle.Click+=(_,_)=>{if(IsVisible && WindowState!=WindowState.Minimized)Hide();else Restore();};
-        mode.Header=opt.Compact?"Expand window":"Switch to mini mode";
+        mode.Header=opt.BarMode?"Switch to Dashboard":"Switch to Status Bar";
         mode.Click+=(_,_)=>{ToggleCompact();Restore();};
         quit.Click+=(_,_)=>Close();
         // The main window can be hidden. Give the popup foreground ownership for outside clicks.

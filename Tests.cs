@@ -32,7 +32,7 @@ partial class MainWindow {
             menu.UpdateLayout();
             Assert(menu.Items.Count==4 && menu.Items[2] is Separator,"tray groups");
             var mode=(MenuItem)menu.Items[1];
-            Assert((string)mode.Header=="Switch to mini mode" && mode.ActualHeight==28,"tray mode");
+            Assert((string)mode.Header=="Switch to Status Bar" && mode.ActualHeight==28,"tray mode");
             SaveFrame(menu,light?"tray-light":"tray-dark",menu.ActualWidth,menu.ActualHeight,1);
             menu.IsOpen=false;
         }
@@ -42,8 +42,8 @@ partial class MainWindow {
         }
         TrayClick(0);Assert(!IsVisible,"tray hide");
         TrayClick(0);Assert(IsVisible,"tray show");
-        TrayClick(1);Assert(opt.Compact && (string)((MenuItem)CreateTrayMenu().Items[1]).Header=="Expand window","tray compact");
-        TrayClick(1);Assert(!opt.Compact,"tray expand");
+        TrayClick(1);Assert(opt.BarMode && (string)((MenuItem)CreateTrayMenu().Items[1]).Header=="Switch to Dashboard","tray compact");
+        TrayClick(1);Assert(!opt.BarMode,"tray expand");
         int drags=0;
         var left=MouseButtonState.Released;
         void Press(int clicks)=>HandleTitlePress(clicks,()=>left,()=>drags++);
@@ -55,8 +55,8 @@ partial class MainWindow {
             throw new InvalidOperationException("released during DragMove");
         });
         left=MouseButtonState.Pressed;
-        Press(2);Assert(opt.Compact&&drags==1,"double-click to compact");
-        Press(2);Assert(!opt.Compact&&drags==1,"double-click to expand");
+        Press(2);Assert(opt.BarMode&&drags==1,"double-click to compact");
+        Press(2);Assert(!opt.BarMode&&drags==1,"double-click to expand");
         Assert(Memory.Level(85,true)==1&&Memory.Level(95,true)==2&&Memory.Level(98,true)==3&&Memory.Level(95,false)==3,"threshold");
         var mock=new[]{new Proc("alpha",1,2,5),new Proc("Alpha",2,3,6),new Proc("beta",3,7,8)};
         Assert(Metrics.Rank(mock,true)[0].Bytes==11&&Metrics.Rank(mock,false)[0].Name=="beta","rank");
@@ -83,14 +83,16 @@ partial class MainWindow {
                 return null;
             }
             UpdateLayout();
-            var target=Find(this)??throw new Exception("Missing button "+name);
+            side?.UpdateLayout();
+            var target=Find(this)??(side==null?null:Find(side))??throw new Exception("Missing button "+name);
             target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
+        ChangePage(false);
         Click("Private bytes");Assert(byCommit,"private commit switch");
         Click("Private working set");Assert(!byCommit,"RAM switch");
         Click("Sensors");Assert(opt.Sensors,"sensors tab");
-        Click("Switch to mini mode");Assert(opt.Compact,"compact");
-        Click("Expand window");Click("Memory");Assert(!opt.Sensors&&!opt.Compact,"memory tab");
+        Click("Switch to Status Bar");Assert(opt.BarMode,"compact");
+        Click("Switch to Dashboard");Click("Memory");Assert(!opt.Sensors&&!opt.BarMode,"memory tab");
         for(int i=0;i<5;i++){await SampleNow();await Task.Delay(1000);}
         var process=Process.GetCurrentProcess();
         var self=tasks.Single(p=>p.Id==Environment.ProcessId);
@@ -98,9 +100,9 @@ partial class MainWindow {
         Assert(mem is {Ram:>0,Free:>0,Cpu:>=0 and <=100} && mem.Commit<mem.Limit,"memory");
         Assert(self.Commit>0&&Math.Abs(self.Commit-process.PrivateMemorySize64)<67108864,"private");
         async Task Shot(string name,double scale=1){
-            Build();await Dispatcher.InvokeAsync(UpdateLayout,DispatcherPriority.ApplicationIdle);
-            var root=(FrameworkElement)Content;
-            var scroll=(ScrollViewer)surface.Children[0];
+            Build();await Dispatcher.InvokeAsync(()=>{UpdateLayout();side?.UpdateLayout();},DispatcherPriority.ApplicationIdle);
+            var root=(FrameworkElement)(side??this).Content;
+            var scroll=(ScrollViewer)((DockPanel)((Border)root).Child).Children[1];
             File.AppendAllText("checks/layout.txt",$"{name}: overflow {scroll.ScrollableHeight}  width {root.ActualWidth} height {root.ActualHeight}\n");
             SaveFrame(root,name,root.ActualWidth,root.ActualHeight,scale);
             if(SystemParameters.WorkArea.Height>=676)Assert(scroll.ScrollableHeight==0,"overflow "+name);
@@ -108,9 +110,8 @@ partial class MainWindow {
         void SettingsShot(string name){
             Click("Preferences");UpdateLayout();
             Assert(settingsOpen,"settings open");
-            var view=(FrameworkElement)Content;
-            var sheet=(Border)((Grid)surface.Children[1]).Children[0];
-            Assert(sheet.ActualHeight+5<=surface.ActualHeight,"settings clipping");
+            var view=(FrameworkElement)side!.Content;
+            Assert(((ScrollViewer)((DockPanel)((Border)view).Child).Children[1]).ScrollableHeight==0,"settings clipping");
             SaveFrame(view,name,view.ActualWidth,view.ActualHeight,1);
             Click("Always on top");Assert(opt.Pin,"pin on");Click("Always on top");
             Click("90% opacity");Assert(opt.Translucent,"opacity");Click("90% opacity");
@@ -123,8 +124,8 @@ partial class MainWindow {
         SettingsShot("settings-dark");
         Click("Switch to light theme");Assert(opt.Light,"light theme");
         SettingsShot("settings-light");
-        Click("Switch to mini mode");SettingsShot("settings-compact");
-        Click("Expand window");Click("Switch to dark theme");Assert(!opt.Light,"dark theme");
+        Click("Switch to Status Bar");SettingsShot("settings-compact");
+        Click("Switch to Dashboard");Click("Switch to dark theme");Assert(!opt.Light,"dark theme");
         Click("Preferences");Click("System theme");
         Assert(opt.SystemTheme&&opt.Light==SystemLight(false)&&settingsOpen,"follow system");
         ApplySystemTheme(true);Assert(Design.Light&&settingsOpen,"system light");
@@ -148,9 +149,23 @@ partial class MainWindow {
             File.AppendAllText("checks/live.txt",$"\nhelper after {helper.Value} {helper.Status}");
             Assert((hw?.Package??helper.Value)!=null,"CPU pipe");
         }
-        opt=opt with{Compact=true};await Shot("compact-sensors");
-        opt=opt with{Light=true,Sensors=false};await Shot("compact-memory");
-        opt=opt with{Compact=false};byCommit=true;await Shot("light",1.25);
+        ClosePanel();
+        var legacy=Migrate(new Options(Sensors:true));
+        Assert(legacy.Pinned!.Length==5,"legacy");
+        SetPins(legacy.Pinned);
+        await Shot("compact-sensors");
+        var dock=(DockPanel)((Border)Content).Child;
+        dock.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,0){RoutedEvent=Mouse.MouseEnterEvent});
+        UpdateLayout();SaveFrame((Visual)Content,"hover",Width,Height,1);
+        var origin=Left;
+        ToggleCompact();await Shot("status");
+        ToggleCompact();Assert(Left==origin,"position");
+        Assert(MovePin(Pins,0,2)[2]=="cpu.temp","reorder");
+        Click("Edit Metrics");await Shot("editor");
+        Click("Pin RAM");Assert(Pins.Last()=="ram","pin");
+        Click("Unpin RAM");ClosePanel();
+        opt=opt with{Light=true,Sensors=false,Pinned=["ram","commit"]};await Shot("compact-memory");
+        ChangePage(false);byCommit=true;await Shot("light",1.25);
         // Extended history fixture is kept separate from the live captures.
         history.Clear();
         for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),58+8*Math.Sin(i*.07),42,52,10));

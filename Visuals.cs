@@ -24,8 +24,9 @@ static class Design {
 sealed class Meter(bool ring=false):FrameworkElement {
     double value;
     string color="blue";
-    public void Set(double pct,string tone="blue"){
-        value=Math.Clamp(pct,0,100);color=tone;InvalidateVisual();
+    public void Set(double? pct,string tone="blue"){
+        Visibility=pct==null?Visibility.Hidden:Visibility.Visible;
+        value=Math.Clamp(pct??0,0,100);color=tone;InvalidateVisual();
     }
     protected override void OnRender(DrawingContext d){
         double w=ActualWidth,h=ActualHeight;
@@ -87,11 +88,12 @@ sealed class Trend(List<Sample> history,Func<Sample,double?> get,string tone,str
             }else if(points.Count==1)d.DrawEllipse(stroke,null,points[0],1.5,1.5);
             points.Clear();
         }
+        double ceiling=unit==" W"?Math.Max(1,history.Select(get).Max()??1):unit=="%"?100:120;
         DateTime time=default;
         foreach(var s in history){
             if((s.At-time).TotalSeconds>=4)Flush();
             if(get(s) is not double n){Flush();continue;}
-            points.Add(new(X(s),4+(h-8)*(1-Math.Clamp(n/(unit=="%"?100:120),0,1))));
+            points.Add(new(X(s),4+(h-8)*(1-Math.Clamp(n/ceiling,0,1))));
             time=s.At;
         }
         var last=points.LastOrDefault();

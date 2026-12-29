@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using static Design;
+
+partial class MainWindow {
+    readonly List<Action> residentUpdates=[];
+    string[] Pins=>opt.Pinned!;
+    static Options Migrate(Options o){
+        string[] defaults=o.Sensors?["cpu.temp","gpu.temp","gpu.hot","gpu.power","gpu.load"]:["ram","commit"];
+        return o with{Pinned=(o.Pinned??defaults).Where(id=>id!=null&&Catalog.All.ContainsKey(id)).Distinct().ToArray()};
+    }
+    void SetPins(string[] ids){
+        opt=opt with{Pinned=ids};
+        RenderResident();
+        ClampPosition();
+        Remember();
+    }
+    void Build(){
+        Light=opt.Light;
+        Topmost=opt.Pin;
+        if(!test)Opacity=opt.Translucent?0.90:1;
+        RenderResident();
+        RenderPanel();
+    }
+    void RenderResident(){
+        residentUpdates.Clear();
+        bool bar=opt.BarMode;
+        var area=WorkArea();
+        var toolbar=Toolbar();
+        var title=Inline(new System.Windows.Shapes.Ellipse{Width=7,Height=7,Fill=B("green"),Margin=new(0,0,6,0)},
+            Text("System Performance",11,"text",true));
+        title.Background=Brushes.Transparent;
+        title.Cursor=Cursors.SizeAll;
+        title.MouseLeftButtonDown+=(_,e)=>HandleTitlePress(e.ClickCount,()=>Mouse.LeftButton,()=>{
+            DragMove();ClampPosition();Remember();
+        });
+        var header=new Grid{Height=28,Width=bar?176:double.NaN};
+        toolbar.HorizontalAlignment=HorizontalAlignment.Right;
+        header.Children.Add(title);header.Children.Add(toolbar);
+        void Reveal(bool show){
+            toolbar.Opacity=show?1:0;
+            toolbar.IsHitTestVisible=show;
+            if(bar)title.Children[1].Opacity=show?0:1;
+            else ((TextBlock)title.Children[1]).Text=show?"System":"System Performance";
+        }
+        header.IsKeyboardFocusWithinChanged+=(_,_)=>Reveal(IsMouseOver||header.IsKeyboardFocusWithin);
+        var frame=new DockPanel();
+        frame.MouseEnter+=(_,_)=>Reveal(true);
+        frame.MouseLeave+=(_,_)=>Reveal(header.IsKeyboardFocusWithin);
+        Reveal(IsMouseOver);
+        DockPanel.SetDock(header,bar?Dock.Left:Dock.Top);
+        frame.Children.Add(header);
+        var list=Stack();
+        if(bar)list.Orientation=Orientation.Horizontal;
+        foreach(string id in Pins)list.Children.Add(Tile(Catalog.All[id]));
+        if(Pins.Length==0)list.Children.Add(Btn("Edit Metrics","Choose metrics",()=>OpenPanel("Edit Metrics")));
+        var scroll=new ScrollViewer{Content=list,VerticalScrollBarVisibility=bar?ScrollBarVisibility.Disabled:ScrollBarVisibility.Hidden,
+            HorizontalScrollBarVisibility=bar?ScrollBarVisibility.Hidden:ScrollBarVisibility.Disabled};
+        if(bar)scroll.PreviewMouseWheel+=(_,e)=>{scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-Math.Sign(e.Delta)*112);e.Handled=true;};
+        frame.Children.Add(scroll);
+        var root=new Border{Background=B("bg"),BorderBrush=B("line"),BorderThickness=new(1),
+            Padding=bar?new(9,5,9,5):new(10,8,10,10),CornerRadius=new(Size("radius","compact")),Child=frame};
+        root.Measure(new(bar?double.PositiveInfinity:268,double.PositiveInfinity));
+        Width=Math.Min(area.Width,bar?Math.Ceiling(root.DesiredSize.Width):268);
+        Height=Math.Min(area.Height,Math.Ceiling(root.DesiredSize.Height));
+        Content=root;
+        UpdateView();
+        PlacePanel();
+    }
+    FrameworkElement Tile(Metric m){
+        bool bar=opt.BarMode;
+        var b=Btn("",m.Name,()=>ChangePage(m.Detail!=Detail.Memory));
+        b.Padding=new(0);
+        b.Height=bar?34:40;
+        if(bar)b.Margin=new(7,0,7,0);
+        double w=bar?94:238;
+        var value=Text("",bar?12:14,"text",true);
+        var title=Text(bar?m.Short:m.Name,12,"muted");
+
+        var meter=new Meter{Height=6};
+        var trend=new Trend(history,m.Select,m.Detail==Detail.Cpu?"green":"blue",m.Unit){Height=24,Width=60};
+        var body=Stack();
+        if(m.Plot==Plot.Trend&&!bar){
+            body=Stack(Row(title,
+                Inline(trend,new Border{Width=76,Child=value}),34));
+            value.TextAlignment=TextAlignment.Right;
+        }else {
+            body.Children.Add(Row(title,value,bar?20:25));
+            if(m.Plot==Plot.Meter)body.Children.Add(meter);
+        }
+        body.Width=w;
+        b.Content=body;
+        residentUpdates.Add(()=>{
+            var r=m.Read(data);
+            value.Text=r.Text;
+            value.Foreground=B(r.Tone is "warning" or "danger"?r.Tone:"text");
+            if(m.Plot==Plot.Meter)meter.Set(r.Value,r.Tone);
+            else if(!bar)trend.InvalidateVisual();
+            b.ToolTip=$"{m.Name} · {r.Status}\n{m.Source}  {r.At?.ToLocalTime():HH:mm:ss}";
+        });
+        return b;
+    }
+}
