@@ -12,7 +12,7 @@ partial class MainWindow {
         var percent=Live(()=>Pct(mem?.RamPct),24,"text",true);
         percent.HorizontalAlignment=HorizontalAlignment.Center;
         gauge.Children.Add(ring);gauge.Children.Add(percent);
-        updates.Add(()=>ring.Set(mem?.RamPct??0,RamTone()=="green"?"blue":RamTone()));
+        updates.Add(()=>ring.Set(mem?.RamPct,RamTone()=="green"?"blue":RamTone()));
         var summary=Stack(Row(Live(RamFree,25,"text",true),WatchAction("ram"),36),
             Live(()=>mem==null?"Reading memory…":$"{mem.Used:F1} of {mem.Ram:F1} GiB in use",13,"muted"),
             Live(()=>mem==null?"—":Memory.Level(mem.RamPct,false) switch{0=>"●  Healthy",1=>"●  Elevated",2=>"●  High",_=>"●  Critical"},13,"green",true,RamTone));
@@ -20,7 +20,7 @@ partial class MainWindow {
         summary.Children[2].SetValue(MarginProperty,new Thickness(0,6,0,0));
         panel.Children.Add(Card(Stack(Row(gauge,summary,100,true),Chart(s=>s.Ram,"blue","%",49),
             Row(Text("5 min ago",11,"muted"),Text("Now",11,"muted"),18))));
-        var committed=Bar(()=>mem?.CommitPct??0,CommitTone);
+        var committed=Bar(()=>mem?.CommitPct,CommitTone);
         committed.Margin=new(0,6,0,5);
         var commitCard=Card(Stack(Row(Inline(Text("Committed   ",14,"text",true),Live(()=>mem==null?"—":$"{mem.CommitPct:F1}%",14,"text",true,CommitTone)),
             Inline(Live(()=>mem==null?"—":$"{mem.Commit:F1} / {mem.Limit:F1} GiB",12,"muted"),WatchAction("commit")),26),committed,
@@ -102,7 +102,7 @@ partial class MainWindow {
         });
         var cpuCard=Card(Stack(Header("CPU",()=>hw?.Cpu??"Detecting…","green"),
             MainValue("cpu",()=>Temp(CurrentPackage),()=>"Usage  "+Pct(mem?.Cpu)),cpuName,cpuChart,loadChart,stats,prompt));
-        var vram=Bar(()=>hw?.Total>0?100d*(hw.Used??0)/hw.Total.Value:0,()=>"blue");
+        var vram=Bar(()=>hw?.Total>0?100d*hw.Used/hw.Total.Value:null,()=>"blue");
         vram.Margin=new(0,4,0,4);
         var gpuCard=Card(Stack(Header("GPU",()=>hw?.Gpu??"Detecting…","blue"),
             MainValue("gpu",()=>Temp(hw?.Core),()=>"Usage  "+Pct(hw?.Load)),Text("GPU temperature · 5 min",12,"muted"),

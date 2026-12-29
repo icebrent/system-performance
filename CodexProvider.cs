@@ -26,11 +26,11 @@ record Quota(string Bucket,string Label,double Remaining,double? Minutes,DateTim
             (left<100?$" · {(100-Remaining)/(100-left):F2}× average":"");
     }
 }
-static class Official {
+static partial class Official {
     public static JsonElement Field(this JsonElement obj,string key)=>obj.ValueKind==JsonValueKind.Object&&obj.TryGetProperty(key,out var v)?v:default;
     public static double? Number(JsonElement v)=>v.ValueKind==JsonValueKind.Null?null:
         v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out double n)&&double.IsFinite(n)?n:throw new FormatException();
-    public static List<Quota> Limits(JsonElement response){
+    public static AccountLimits Limits(JsonElement response){
         var single=response.GetProperty("rateLimits");
         if(single.ValueKind!=JsonValueKind.Object)throw new FormatException();
         var map=response.Field("rateLimitsByLimitId");
@@ -53,7 +53,7 @@ static class Official {
                     seconds==null?null:DateTimeOffset.FromUnixTimeSeconds((long)seconds),buckets.Count==1||id=="codex"));
             }
         }
-        return result.OrderBy(q=>q.Minutes??double.MaxValue).ToList();
+        return Account(response,buckets,result.OrderBy(q=>q.Minutes??double.MaxValue).ToList());
     }
 }
 sealed class Endpoint<T>(Func<JsonElement,T> parse) where T:class {
@@ -72,9 +72,10 @@ sealed class Endpoint<T>(Func<JsonElement,T> parse) where T:class {
 sealed class CodexProvider:IDisposable {
     readonly CancellationTokenSource stop=new();
     readonly CodexCli cli=new();
-    public readonly Endpoint<List<Quota>> Limits=new(Official.Limits);
+    public readonly Endpoint<AccountLimits> Limits=new(Official.Limits);
+    public readonly Endpoint<Usage> Activity=new(Official.ReadUsage);
     public bool Busy {get;private set;}
-    public Quota? Find(string id)=>Limits.Value?.FirstOrDefault(q=>q.Main&&q.Minutes==(id=="codex.5h"?300:10080));
+    public Quota? Find(string id)=>Limits.Value?.Windows.FirstOrDefault(q=>q.Main&&q.Minutes==(id=="codex.5h"?300:10080));
     public async Task Refresh(){
         if(Busy||stop.IsCancellationRequested)return;
         Busy=true;
@@ -82,6 +83,8 @@ sealed class CodexProvider:IDisposable {
             var replies=await Task.Run(()=>cli.Fetch(stop.Token));
             if(replies.TryGetValue(2,out var limits))Limits.Accept(limits);
             else Limits.Fail(cli.Failure);
+            if(replies.TryGetValue(3,out var usage))Activity.Accept(usage);
+            else Activity.Fail(cli.Failure);
         }finally{Busy=false;}
     }
     public void Dispose(){
@@ -141,8 +144,12 @@ sealed class CodexCli:IDisposable {
                 await Send(new{method="initialized"},ct);
             }
             await Send(new{id=2,method="account/rateLimits/read",@params=new{}},ct);
-            var (key,reply)=await Read(ct);
-            if(key==2&&reply.ValueKind!=JsonValueKind.Undefined)replies.Add(key,reply);
+            await Send(new{id=3,method="account/usage/read",@params=new{}},ct);
+            HashSet<int> pending=[2,3];
+            while(pending.Count>0){
+                var (key,reply)=await Read(ct);
+                if(pending.Remove(key)&&reply.ValueKind!=JsonValueKind.Undefined)replies.Add(key,reply);
+            }
         }catch(Exception ex){
             Failure=ex switch{FileNotFoundException=>"CLI not found",OperationCanceledException=>"Timed out",
                 JsonException or FormatException=>"Invalid CLI response",_=>"CLI disconnected"};

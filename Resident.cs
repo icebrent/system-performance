@@ -38,7 +38,10 @@ partial class MainWindow {
         title.Background=Brushes.Transparent;
         title.Cursor=Cursors.SizeAll;
         title.MouseLeftButtonDown+=(_,e)=>HandleTitlePress(e.ClickCount,()=>Mouse.LeftButton,()=>{
-            DragMove();ClampPosition();Remember();
+            var before=WorkArea();
+            DragMove();
+            if(before!=WorkArea())RenderResident();
+            ClampPosition();Remember();
         });
         var header=new Grid{Height=28,Width=bar?176:double.NaN};
         toolbar.HorizontalAlignment=HorizontalAlignment.Right;
@@ -50,7 +53,7 @@ partial class MainWindow {
             else ((TextBlock)title.Children[1]).Text=show?"System":"System Performance";
         }
         header.IsKeyboardFocusWithinChanged+=(_,_)=>Reveal(IsMouseOver||header.IsKeyboardFocusWithin);
-        var frame=new DockPanel();
+        var frame=new DockPanel{Background=Brushes.Transparent};
         frame.MouseEnter+=(_,_)=>Reveal(true);
         frame.MouseLeave+=(_,_)=>Reveal(header.IsKeyboardFocusWithin);
         Reveal(IsMouseOver);
@@ -58,7 +61,12 @@ partial class MainWindow {
         frame.Children.Add(header);
         var list=Stack();
         if(bar)list.Orientation=Orientation.Horizontal;
-        foreach(string id in Pins)list.Children.Add(Tile(Catalog.All[id]));
+        for(int i=0;i<Pins.Length;i++){
+            var metric=Catalog.All[Pins[i]];
+            if(!bar&&metric.Source==Source.Codex&&i+1<Pins.Length&&Catalog.All[Pins[i+1]].Source==Source.Codex){
+                list.Children.Add(Inline(Tile(metric,paired:true),Tile(Catalog.All[Pins[++i]],paired:true)));
+            }else list.Children.Add(Tile(metric));
+        }
         if(Pins.Length==0)list.Children.Add(Btn("Edit Metrics","Choose metrics",()=>OpenPanel("Edit Metrics")));
         AppendWatching(list,bar);
         var scroll=new ScrollViewer{Content=list,VerticalScrollBarVisibility=bar?ScrollBarVisibility.Disabled:ScrollBarVisibility.Hidden,
@@ -74,21 +82,22 @@ partial class MainWindow {
         UpdateView();
         PlacePanel();
     }
-    FrameworkElement Tile(Metric m,bool temporary=false){
+    FrameworkElement Tile(Metric m,bool temporary=false,bool paired=false){
         bool bar=opt.BarMode;
         if(m.Source==Source.Codex)EnableCodex();
         var b=Btn("",m.Name,()=>Inspect(m));
         b.Padding=new(0);
         b.Height=bar?34:40;
-        if(bar)b.Margin=new(7,0,7,0);
-        double w=bar?94:temporary?188:238;
+        if(bar||paired)b.Margin=new(7,0,7,0);
+        double w=bar?100:paired?108:temporary?188:238;
         var value=Text("",bar?12:14,"text",true);
-        var title=Text(bar||temporary?m.Short:m.Name,12,"muted");
+        var title=Text(bar||temporary||paired?m.Short:m.Name,12,"muted");
 
         var meter=new Meter{Height=6};
-        var trend=new Trend(history,m.Select,m.Detail==Detail.Cpu?"green":"blue",m.Unit){Height=24,Width=60};
+        Trend? trend=null;
         var body=Stack();
         if(m.Plot==Plot.Trend&&!bar){
+            trend=new Trend(history,m.Select,m.Detail==Detail.Cpu?"green":"blue",m.Unit){Height=24,Width=60};
             body=Stack(Row(title,
                 Inline(trend,new Border{Width=76,Child=value}),34));
             value.TextAlignment=TextAlignment.Right;
@@ -100,11 +109,11 @@ partial class MainWindow {
         b.Content=body;
         residentUpdates.Add(()=>{
             var q=m.Source==Source.Codex?codex.Find(m.Id):null;
-            var r=m.Source==Source.Codex?ReadQuota(q):m.Read(data);
+            var r=m.Read(data,codex);
             value.Text=r.Text;
             value.Foreground=B(m.Source==Source.Codex||r.Tone is "warning" or "danger"?r.Tone:"text");
             if(m.Plot==Plot.Meter)meter.Set(r.Value,r.Tone,codex.Limits.Stale?null:q?.Marker(DateTimeOffset.Now));
-            else if(!bar)trend.InvalidateVisual();
+            else trend?.InvalidateVisual();
             b.ToolTip=$"{m.Name} · {r.Status}\n{m.Source}  {r.At?.ToLocalTime():HH:mm:ss}";
         });
         return b;

@@ -10,12 +10,15 @@ using static Design;
 
 partial class MainWindow {
     Action? cancelDrag;
+    readonly System.Collections.Generic.Dictionary<string,Button> handles=[];
+    Point? simulatedPointer;
     static string[] MovePin(string[] original,int from,int to){
         var list=original.ToList();
         list.RemoveAt(from);list.Insert(to,original[from]);
         return list.ToArray();
     }
     StackPanel Editor(){
+        handles.Clear();
         const int step=36;
         var original=Pins;
         var canvas=new Canvas{Height=original.Length*step};
@@ -25,6 +28,7 @@ partial class MainWindow {
             int index=Array.IndexOf(original,id);
             var metric=Catalog.All[id];
             var handle=Btn("","Reorder "+metric.Name+" · Alt + Up / Down",()=>{},false,28);
+            handles[id]=handle;
             handle.Cursor=Cursors.SizeNS;
             var dots=new System.Windows.Controls.Primitives.UniformGrid{Columns=2,Rows=3,Width=12,Height=18};
             for(int i=0;i<6;i++)dots.Children.Add(new System.Windows.Shapes.Ellipse{Fill=B("muted"),Width=3,Height=3});
@@ -40,9 +44,8 @@ partial class MainWindow {
                 int target=Math.Clamp(index+(key==Key.Up?-1:1),0,original.Length-1);
                 Change(MovePin(original,index,target));
                 side!.UpdateLayout();
-                var next=(StackPanel)((ScrollViewer)((DockPanel)((Border)side.Content).Child).Children[1]).Content;
-                var moved=(Border)((Canvas)next.Children[1]).Children[target];
-                ((StackPanel)((Grid)moved.Child).Children[0]).Children[0].Focus();
+                handles[id].Focus();
+                handles[id].BringIntoView();
             };
             Point start=default;
             int slot=index;
@@ -59,8 +62,9 @@ partial class MainWindow {
                 if(active&&commit&&slot!=index)Change(MovePin(original,index,slot));
                 active=false;slot=index;
             }
+            Point Pointer()=>test&&simulatedPointer.HasValue?simulatedPointer.Value:Mouse.GetPosition(canvas);
             void Preview(){
-                var pos=Mouse.GetPosition(canvas);
+                var pos=Pointer();
                 double dy=Math.Clamp(pos.Y-start.Y,-index*step,(original.Length-1-index)*step);
                 ((TranslateTransform)row.RenderTransform).Y=dy;
                 int target=index+(int)Math.Round(dy/step);
@@ -75,8 +79,7 @@ partial class MainWindow {
                 }
             }
             timer.Tick+=(_,_)=>{
-                if(side==null)return;
-                var scroll=(ScrollViewer)((DockPanel)((Border)side.Content).Child).Children[1];
+                if(panelScroll is not {} scroll||test)return;
                 double y=Mouse.GetPosition(scroll).Y;
                 if(y<28)scroll.ScrollToVerticalOffset(scroll.VerticalOffset-7);
                 else if(y>scroll.ActualHeight-28)scroll.ScrollToVerticalOffset(scroll.VerticalOffset+7);
@@ -85,12 +88,12 @@ partial class MainWindow {
             };
             handle.PreviewMouseLeftButtonDown+=(_,e)=>{
                 e.Handled=true;handle.Focus();
-                start=e.GetPosition(canvas);
+                start=Pointer();
                 if(handle.CaptureMouse())cancelDrag=()=>Finish(false);
             };
             handle.MouseMove+=(_,e)=>{
                 if(!handle.IsMouseCaptured)return;
-                var delta=e.GetPosition(canvas)-start;
+                var delta=Pointer()-start;
                 if(!active){
                     if(Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance&&Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance)return;
                     active=true;timer.Start();row.Background=B("panel");

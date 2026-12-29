@@ -37,7 +37,7 @@ sealed class Meter(bool ring=false):FrameworkElement {
             d.DrawRoundedRectangle(Design.B("line"),null,new Rect(0,0,w,h),h/2,h/2);
             if(value>0)d.DrawRoundedRectangle(Design.B(color),null,new Rect(0,0,w*value/100,h),h/2,h/2);
             if(marker is double p){
-                double x=Math.Clamp(w*p/100,1,w-1);
+                double x=Math.Clamp(w*p/100,1,Math.Max(1,w-1));
                 d.DrawLine(new(Design.B("text"),2),new(x,-2),new(x,h+2));
             }
             return;

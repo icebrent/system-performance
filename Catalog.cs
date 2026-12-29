@@ -8,7 +8,16 @@ enum Plot { Meter, Trend }
 record Reading(double? Value,DateTime? At,string Text,string Tone,string Status);
 record Metric(string Id,string Name,string Short,string Unit,Source Source,Detail Detail,Plot Plot,
     Func<Sample,double?> Select,string Format="0"){
-    public Reading Read(Sampling data){
+    static string QuotaTone(double? value)=>value switch{null=>"muted",>30=>"green",>10=>"warning",_=>"danger"};
+    public static Reading ReadQuota(CodexProvider codex,Quota? quota){
+        var value=quota?.Remaining;
+        var limits=codex.Limits;
+        string status=value==null?"Unavailable":value>30?"Healthy":value>10?"Low":"Critical";
+        return new(value,limits.Updated,(limits.Stale&&value!=null?"~ ":"")+(value==null?"—":$"{value:0}%"),
+            limits.Stale?"muted":QuotaTone(value),status+" · "+limits.Status+"\n"+quota?.Hint(DateTimeOffset.Now,limits.Stale));
+    }
+    public Reading Read(Sampling data,CodexProvider codex){
+        if(Source==Source.Codex)return ReadQuota(codex,codex.Find(Id));
         var sample=data.history.LastOrDefault();
         double? value=sample==null?null:Select(sample);
         DateTime? at=Source==Source.Hardware && sample!=null?data.HardwareAt:sample?.At;

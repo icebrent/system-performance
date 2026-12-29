@@ -60,7 +60,7 @@ partial class MainWindow {
         b.Click+=(_,_)=>run();
         return b;
     }
-    Meter Bar(Func<double> get,Func<string> tone,double height=6){
+    Meter Bar(Func<double?> get,Func<string> tone,double height=6){
         var bar=new Meter{Height=height};updates.Add(()=>bar.Set(get(),tone()));return bar;
     }
     Trend Chart(Func<Sample,double?> get,string tone,string unit,double height){

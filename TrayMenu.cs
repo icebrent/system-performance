@@ -27,6 +27,11 @@ partial class MainWindow {
         var toggle=(MenuItem)menu.Items[0];
         var mode=(MenuItem)menu.Items[1];
         var quit=(MenuItem)menu.Items[3];
+        if(quotaTimer.IsEnabled){
+            var refresh=new MenuItem{Header="Refresh Codex",IsEnabled=!codex.Busy};
+            refresh.Click+=async(_,_)=>await RefreshCodex();
+            menu.Items.Insert(2,refresh);
+        }
         toggle.Click+=(_,_)=>{if(IsVisible && WindowState!=WindowState.Minimized)Hide();else Restore();};
         mode.Header=opt.BarMode?"Switch to Dashboard":"Switch to Status Bar";
         mode.Click+=(_,_)=>{ToggleCompact();Restore();};

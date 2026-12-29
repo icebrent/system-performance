@@ -12,6 +12,24 @@ using System.Linq;
 using System.Text.Json;
 
 partial class MainWindow {
+    // Optional live smoke test. Never render or persist account data or process names.
+    async Task Soak(){
+        SetPins(["cpu.temp","gpu.temp","ram","vram","codex.5h","codex.weekly"]);
+        timer.Start();
+        using var p=Process.GetCurrentProcess();
+        var clock=Stopwatch.StartNew();
+        var pending=codex.Refresh();
+        File.WriteAllText("checks/soak.txt","seconds samples cpu_ms private_bytes working_set handles limits usage\n");
+        for(int i=1;i<=14;i++){
+            await Task.Delay(5000);
+            p.Refresh();
+            File.AppendAllText("checks/soak.txt",$"{clock.Elapsed.TotalSeconds:F1} {tick} {p.TotalProcessorTime.TotalMilliseconds:F0} {p.PrivateMemorySize64} {p.WorkingSet64} {p.HandleCount} {codex.Limits.Updated!=null} {codex.Activity.Updated!=null}\n");
+            if(i==12)pending=codex.Refresh();
+        }
+        await pending;
+        timer.Stop();
+        if(tick<60||history.Count>320||codex.Activity.Error!=null||codex.Limits.Error!=null)throw new Exception("Live smoke failed");
+    }
     async Task Test(bool testHelper){
         File.WriteAllText("checks/layout.txt","");
         File.WriteAllText("checks/result.txt","Running");
@@ -44,6 +62,18 @@ partial class MainWindow {
         TrayClick(0);Assert(IsVisible,"tray show");
         TrayClick(1);Assert(opt.BarMode && (string)((MenuItem)CreateTrayMenu().Items[1]).Header=="Switch to Dashboard","tray compact");
         TrayClick(1);Assert(!opt.BarMode,"tray expand");
+        var area=new Rect(-1536,-100,1536,864);
+        var edge=new Rect(-280,400,268,200);
+        var desired=new Size(378,676);
+        var placed=PanelBounds(area,edge,desired,false);
+        Assert(placed.Right<edge.Left&&area.Contains(placed),"left detail on negative screen");
+        edge.X=area.Left;
+        Assert(PanelBounds(area,edge,desired,false).Left>edge.Right,"right fallback");
+        edge.Y=area.Bottom-200;
+        placed=PanelBounds(area,edge,desired,true);
+        Assert(placed.Bottom<edge.Top&&area.Contains(placed),"bar at bottom");
+        edge.Y=area.Top;
+        Assert(PanelBounds(area,edge,desired,true).Top>edge.Bottom,"bar at top");
         int drags=0;
         var left=MouseButtonState.Released;
         void Press(int clicks)=>HandleTitlePress(clicks,()=>left,()=>drags++);
@@ -117,8 +147,8 @@ partial class MainWindow {
             Click("90% opacity");Assert(opt.Translucent,"opacity");Click("90% opacity");
             Click("Close preferences");Assert(!settingsOpen,"settings close");
         }
-        Assert(Catalog.All.Values.All(x=>x.Read(data).At!=null),"sample timestamps");
-        Assert(Catalog.All["gpu.power"].Read(new Sampling()).Text=="—","missing metric");
+        Assert(Catalog.All.Values.Where(m=>m.Source!=Source.Codex).All(x=>x.Read(data,codex).At!=null),"sample timestamps");
+        Assert(Catalog.All["gpu.power"].Read(new Sampling(),codex).Text=="—","missing metric");
         data.tasks=mock.ToList();
         await Shot("memory");
         SettingsShot("settings-dark");
@@ -149,6 +179,7 @@ partial class MainWindow {
             File.AppendAllText("checks/live.txt",$"\nhelper after {helper.Value} {helper.Status}");
             Assert((hw?.Package??helper.Value)!=null,"CPU pipe");
         }
+        data.tasks=mock.ToList();
         ClosePanel();
         var legacy=Migrate(new Options(Sensors:true));
         Assert(legacy.Pinned!.Length==5,"legacy");
@@ -173,6 +204,26 @@ partial class MainWindow {
         ToggleCompact();Assert(Left==origin,"position");
         Assert(MovePin(Pins,0,2)[2]=="cpu.temp","reorder");
         Click("Edit Metrics");await Shot("editor");
+        void Drag(double delta){
+            var handle=handles["cpu.temp"];
+            simulatedPointer=new Point(10,10);
+            handle.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.PreviewMouseLeftButtonDownEvent});
+            simulatedPointer=new Point(10,10+delta);
+            handle.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,0){RoutedEvent=UIElement.MouseMoveEvent});
+            Assert(cancelDrag!=null,"handle capture");
+        }
+        void Release(){
+            handles["cpu.temp"].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.PreviewMouseLeftButtonUpEvent});
+            simulatedPointer=null;
+        }
+        Drag(1);Release();Assert(Pins[0]=="cpu.temp","drag threshold");
+        Drag(80);
+        var content=side!.Content;
+        UpdateView();await Task.Delay(160);
+        Assert(content==side.Content&&cancelDrag!=null,"drag survives update");
+        SaveFrame((Visual)content,"drag",side.Width,side.Height,1);
+        cancelDrag!();Assert(Pins[0]=="cpu.temp","cancel drag");
+        Drag(80);Release();Assert(Pins[2]=="cpu.temp","commit drag");
         Click("Pin RAM");Assert(Pins.Last()=="ram","pin");
         Click("Unpin RAM");ClosePanel();
         opt=opt with{Light=true,Sensors=false,Pinned=["ram","commit"]};await Shot("compact-memory");
@@ -184,16 +235,54 @@ partial class MainWindow {
         opt=opt with{Sensors=true};data.hw=null;history.Clear();await Shot("empty");
         var limits=codex.Limits;
         var reset=DateTimeOffset.UtcNow.AddDays(3.5).ToUnixTimeSeconds();
-        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="plus",credits=new{balance="0"},
             primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
             secondary=new{usedPercent=72,windowDurationMins=10080,resetsAt=reset}}}));
         Assert(codex.Find("codex.weekly")!.Marker(DateTimeOffset.UtcNow) is >49 and <51,"weekly time");
         Assert(codex.Find("codex.5h")!.Remaining==83,"5h");
         ClosePanel();SetPins(["codex.5h","codex.weekly"]);await Shot("quota");
         Click("Codex Weekly");await Shot("limits");
+        var today=DateOnly.FromDateTime(DateTime.Today);
+        var daily=Enumerable.Range(0,230).Where(i=>i%9!=1).Select(i=>new{
+            startDate=today.AddDays(-i).ToString("yyyy-MM-dd"),tokens=i%7==0?0:i*i*1234}).ToArray();
+        var summary=new{lifetimeTokens=1234567890,peakDailyTokens=92345678,currentStreakDays=3,longestStreakDays=21,longestRunningTurnSec=1234};
+        codex.Activity.Accept(JsonSerializer.SerializeToElement(new{summary,dailyUsageBuckets=daily}));
+        var usage=codex.Activity.Value!;
+        Assert(usage.Lifetime==1234567890&&usage.Daily[today]==0&&!usage.Daily.ContainsKey(today.AddDays(-1)),"official daily gaps");
+        Assert(usage.Month(today).Partial==(today.Day>1),"partial month");
+        await Shot("usage");
+        Click("Previous six months");Assert(monthsBack==6,"earlier");
+        Click("Next six months");Assert(monthsBack==0,"later");
+        codex.Activity.Accept(JsonSerializer.SerializeToElement(new{summary,dailyUsageBuckets=new[]{daily[0],daily[0]}}));
+        Assert(codex.Activity.Stale&&!limits.Stale,"independent invalid usage");
         limits.Accept(JsonSerializer.SerializeToElement(new{}));
         Assert(limits.Stale&&codex.Find("codex.5h")!.Remaining==83,"last known");
         await Shot("stale");
+        Assert(limits.Value!.Credits.Count==0&&limits.Value.Plan=="Plus","hide zero balance");
+        var bucket=new{primary=new{usedPercent=110,windowDurationMins=300,resetsAt=(long?)null}};
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{},rateLimitsByLimitId=new{codex=bucket,other=bucket},
+            rateLimitResetCredits=new{availableCount=1},ordinaryUsageAllowed=false}));
+        Assert(!limits.Stale&&limits.Value!.Credits.Count==1&&limits.Value.Warnings.Count==1&&codex.Find("codex.5h")!.Remaining==0,"credits and buckets");
+        Assert(codex.Find("codex.weekly")==null,"no invented window");
+        var bad=JsonSerializer.SerializeToElement(new{summary,dailyUsageBuckets=new[]{new{startDate="2025-02-29",tokens=0}}});
+        codex.Activity.Accept(bad);
+        Assert(codex.Activity.Stale&&codex.Activity.Value==usage,"invalid date preserves snapshot");
+        ClosePanel();
+        SetPins([]);await Shot("none");
+        Watch("ram");Watch("ram");Watch("vram");
+        Assert(watching.Count==2,"deduplicate");
+        Click("Clear Watching");Assert(watching.Count==0&&Pins.Length==0,"clear watching");
+        var saved=JsonSerializer.Deserialize<Options>(JsonSerializer.Serialize(opt))!;
+        Assert(Migrate(saved).Pinned!.Length==0,"persist empty layout");
+        SetPins(["cpu.temp","gpu.temp","ram","codex.5h","codex.weekly"]);
+        data.hw=new("CPU","GPU",45,67,77,89,42,1800,8192);
+        for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),63,45+12*Math.Sin(i*.07),67+16*Math.Cos(i*.1),35));
+        opt=opt with{Light=false};
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{
+            primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
+            secondary=new{usedPercent=72,windowDurationMins=10080,resetsAt=reset}}}));
+        await Shot("dashboard");
+        ToggleCompact();await Shot("bar");
         File.WriteAllText("checks/result.txt","Passed");
     }
     static void SaveFrame(Visual visual,string name,double w,double h,double scale){
