@@ -116,6 +116,9 @@ partial class MainWindow {
             Click("90% opacity");Assert(opt.Translucent,"opacity");Click("90% opacity");
             Click("Close preferences");Assert(!settingsOpen,"settings close");
         }
+        Assert(Catalog.All.Values.All(x=>x.Read(data).At!=null),"sample timestamps");
+        Assert(Catalog.All["gpu.power"].Read(new Sampling()).Text=="—","missing metric");
+        data.tasks=mock.ToList();
         await Shot("memory");
         SettingsShot("settings-dark");
         Click("Switch to light theme");Assert(opt.Light,"light theme");
@@ -152,7 +155,7 @@ partial class MainWindow {
         history.Clear();
         for(int i=0;i<=300;i++)history.Add(new(DateTime.UtcNow.AddSeconds(i-300),58+8*Math.Sin(i*.07),42,52,10));
         await Shot("fixture",1.5);
-        opt=opt with{Sensors=true};hw=null;history.Clear();await Shot("empty");
+        opt=opt with{Sensors=true};data.hw=null;history.Clear();await Shot("empty");
         File.WriteAllText("checks/result.txt","Passed");
     }
     static void SaveFrame(Visual visual,string name,double w,double h,double scale){

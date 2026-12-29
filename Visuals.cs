@@ -51,7 +51,7 @@ sealed class Meter(bool ring=false):FrameworkElement {
         }
     }
 }
-record Sample(DateTime At,double? Ram,double? CpuTemp,double? GpuTemp,double? CpuLoad);
+record Sample(DateTime At,double? Ram,double? CpuTemp,double? GpuTemp,double? CpuLoad,double? Power=null,double? Hot=null,double? Load=null,double? Commit=null,double? Vram=null);
 sealed class Trend(List<Sample> history,Func<Sample,double?> get,string tone,string unit):FrameworkElement {
     public Trend EnableHover(){
         MouseMove+=(_,e)=>{

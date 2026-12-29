@@ -1,0 +1,35 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+
+enum Source { Memory, Hardware, Codex }
+enum Detail { Memory, Cpu, Gpu, Codex }
+enum Plot { Meter, Trend }
+record Reading(double? Value,DateTime? At,string Text,string Tone,string Status);
+record Metric(string Id,string Name,string Short,string Unit,Source Source,Detail Detail,Plot Plot,
+    Func<Sample,double?> Select,string Format="0"){
+    public Reading Read(Sampling data){
+        var sample=data.history.LastOrDefault();
+        double? value=sample==null?null:Select(sample);
+        DateTime? at=Source==Source.Hardware && sample!=null?data.HardwareAt:sample?.At;
+        int level=value is double n && Detail==Detail.Memory?Memory.Level(n,Id=="commit"):0;
+        string status=sample==null?"Loading…":value==null?Id=="cpu.temp"?"CPU temperature unavailable · Check Preferences":"Unavailable":
+            level switch{1=>"Elevated",2=>"High",3=>"Critical",_=>"Current"};
+        return new(value,at,value!=null?value.Value.ToString(Format)+Unit:"—",
+            value==null?"muted":level>0?Design.Tone(level):Detail==Detail.Cpu?"green":"blue",status);
+    }
+}
+static class Catalog {
+    static readonly Metric[] definitions=[
+        new("ram","RAM","RAM","%",Source.Memory,Detail.Memory,Plot.Meter,s=>s.Ram),
+        new("commit","Committed","Commit","%",Source.Memory,Detail.Memory,Plot.Meter,s=>s.Commit),
+        new("cpu.temp","CPU Package","CPU"," °C",Source.Hardware,Detail.Cpu,Plot.Trend,s=>s.CpuTemp,"F1"),
+        new("cpu.load","CPU usage","CPU","%",Source.Memory,Detail.Cpu,Plot.Meter,s=>s.CpuLoad),
+        new("gpu.temp","GPU temperature","GPU"," °C",Source.Hardware,Detail.Gpu,Plot.Trend,s=>s.GpuTemp,"F1"),
+        new("gpu.hot","GPU Hot Spot","Hot"," °C",Source.Hardware,Detail.Gpu,Plot.Trend,s=>s.Hot,"F1"),
+        new("gpu.power","GPU power","Power"," W",Source.Hardware,Detail.Gpu,Plot.Trend,s=>s.Power,"F1"),
+        new("gpu.load","GPU usage","GPU","%",Source.Hardware,Detail.Gpu,Plot.Meter,s=>s.Load),
+        new("vram","VRAM","VRAM","%",Source.Hardware,Detail.Gpu,Plot.Meter,s=>s.Vram)
+    ];
+    public static readonly IReadOnlyDictionary<string,Metric> All=definitions.ToDictionary(x=>x.Id);
+}

@@ -30,19 +30,21 @@ record Options(bool Light=false,bool Pin=false,bool Sensors=false,bool Compact=f
 partial class MainWindow:Window {
     static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SystemPerformance");
     readonly bool test;
-    readonly Metrics metrics=new();
-    readonly Hardware device=new();
-    readonly CpuHelper helper=new();
-    readonly List<Sample> history=[];
+    readonly Sampling data=new();
+    Metrics metrics=>data.metrics;
+    Hardware device=>data.device;
+    CpuHelper helper=>data.helper;
+    List<Sample> history=>data.history;
+    Memory? mem=>data.mem;
+    HardwareReading? hw=>data.hw;
+    List<Proc> tasks=>data.tasks;
+    double peakRam=>data.peakRam;
+    double peakCommit=>data.peakCommit;
+    int tick=>data.tick;
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromSeconds(1)};
     readonly Forms.NotifyIcon? tray;
     Options opt;
-    bool busy,closed,byCommit;
-    int tick;
-    Memory? mem;
-    HardwareReading? hw;
-    List<Proc> tasks=[];
-    double peakRam,peakCommit;
+    bool closed,byCommit;
     static T Load<T>(string name,T fallback){
         try{return JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(Home,name)))??fallback;}
         catch{return fallback;}
@@ -117,8 +119,7 @@ partial class MainWindow:Window {
         Closed+=(_,_)=>{
             closed=true;timer.Stop();
             Save("settings.json",opt with{X=Left,Y=Top});
-            tray?.Dispose();helper.Dispose();
-            if(!busy)device.Dispose();
+            tray?.Dispose();data.Dispose();
         };
     }
     void ClampPosition(){
@@ -136,34 +137,9 @@ partial class MainWindow:Window {
     void Restore(){Show();WindowState=WindowState.Normal;Activate();}
     void ToggleCompact(){opt=opt with{Compact=!opt.Compact};Build();ClampPosition();}
     async Task SampleNow(){
-        if(busy||closed)return;
-        busy=true;
-        try {
-            var instant=DateTime.UtcNow;
-            bool refresh=history.Count==0 || (instant-history[^1].At).TotalSeconds>3;
-            var reading=await Task.Run(()=>{
-                Memory? m=null;
-                try{m=metrics.Read();}catch(Win32Exception){}
-                var h=tick%2==0||refresh?device.Read():hw;
-                List<Proc> apps=tasks;
-                if(tick%3==0||refresh){
-                    metrics.ReadPages();
-                    try{apps=Metrics.Processes();}catch{apps=[];}
-                }
-                return (m,h,apps);
-            });
-            if(closed){device.Dispose();return;}
-            (mem,hw,tasks)=reading;
-            tick++;
-            if(mem is {} m){
-                peakRam=Math.Max(peakRam,m.RamPct);peakCommit=Math.Max(peakCommit,m.CommitPct);
-                if(tray!=null)tray.Text=$"RAM {m.RamPct:0}%  ·  Committed {m.CommitPct:0}%  ·  GPU {Temp(hw?.Core)}";
-            }
-            var now=DateTime.UtcNow;
-            history.RemoveAll(s=>(now-s.At).TotalSeconds>300 || now<s.At);
-            history.Add(new(now,mem?.RamPct,hw?.Package??helper.Value,hw?.Core,mem?.Cpu));
-            if(history.Count>320)history.RemoveAt(0);
-            UpdateView();
-        }finally{busy=false;}
+        await data.Refresh();
+        if(closed)return;
+        if(mem is {} m && tray!=null)tray.Text=$"RAM {m.RamPct:0}%  ·  Committed {m.CommitPct:0}%  ·  GPU {Temp(hw?.Core)}";
+        UpdateView();
     }
 }
