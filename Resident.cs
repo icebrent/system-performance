@@ -64,11 +64,17 @@ partial class MainWindow {
         DockPanel.SetDock(header,bar?Dock.Left:Dock.Top);
         frame.Children.Add(header);
         var list=Stack();
-        if(bar)list.Orientation=Orientation.Horizontal;
+        if(bar){
+            list.Orientation=Orientation.Horizontal;
+            list.Margin=new(7,0,7,0);
+        }
         for(int i=0;i<Pins.Length;i++){
             var metric=Catalog.All[Pins[i]];
-            if(i>0&&Catalog.All[Pins[i-1]].Detail!=metric.Detail)
-                list.Children.Add(new Border{Width=bar?6:0,Height=bar?0:5});
+            if(i>0){
+                bool boundary=Catalog.All[Pins[i-1]].Detail!=metric.Detail;
+                if(bar)list.Children.Add(BarGap(boundary));
+                else if(boundary)list.Children.Add(new Border{Height=5});
+            }
             if(!bar&&metric.Source==Source.Codex&&i+1<Pins.Length&&Catalog.All[Pins[i+1]].Source==Source.Codex){
                 list.Children.Add(Inline(Tile(metric,paired:true),Tile(Catalog.All[Pins[++i]],paired:true)));
             }else list.Children.Add(Tile(metric));
@@ -88,17 +94,34 @@ partial class MainWindow {
         UpdateView();
         PlacePanel();
     }
+    static Border BarGap(bool boundary)=>boundary
+        ? new Border{Width=1,Height=18,Margin=new(10,0,10,0),Background=B("muted"),Opacity=.35,
+            VerticalAlignment=VerticalAlignment.Center,SnapsToDevicePixels=true}
+        : new Border{Width=12};
+
+    double StatusWidth(Metric metric,TextBlock label,TextBlock value){
+        // Reserve a typical maximum once. Extra space follows the number, never the label.
+        value.Text=metric.Unit switch{
+            " °C"=>"100.0 °C"," W"=>"999.9 W",
+            _=>metric.Source==Source.Codex?"~ 100%":"100%"
+        };
+        var available=new System.Windows.Size(double.PositiveInfinity,double.PositiveInfinity);
+        label.FontFamily=value.FontFamily=FontFamily;
+        label.Measure(available);
+        value.Measure(available);
+        return Math.Ceiling(label.DesiredSize.Width)+Math.Ceiling(value.DesiredSize.Width)+2;
+    }
     FrameworkElement Tile(Metric m,bool temporary=false,bool paired=false){
         bool bar=opt.BarMode;
         if(m.Source==Source.Codex)EnableCodex();
         var b=Btn("",m.Name,()=>Inspect(m));
         b.Padding=new(0);
         b.Height=bar?34:40;
-        if(bar||paired)b.Margin=new(7,0,7,0);
-        double w=bar?100:paired?108:temporary?188:238;
+        if(paired)b.Margin=new(7,0,7,0);
         var value=Text("",bar?12:14,"text",true);
         var title=Text(bar||temporary||paired?m.Short:m.Name,12,m.Detail.Accent());
 
+        if(bar)title.Margin=new(0,0,5,0);
         var meter=new Meter{Height=6};
         Trend? trend=null;
         var body=Stack();
@@ -108,10 +131,10 @@ partial class MainWindow {
                 Inline(trend,new Border{Width=76,Child=value}),34));
             value.TextAlignment=TextAlignment.Right;
         }else {
-            body.Children.Add(Row(title,value,bar?20:25));
+            body.Children.Add(Row(title,value,bar?20:25,fixLeft:bar));
             if(m.Plot==Plot.Meter)body.Children.Add(meter);
         }
-        body.Width=w;
+        body.Width=bar?StatusWidth(m,title,value):paired?108:temporary?188:238;
         b.Content=body;
         residentUpdates.Add(()=>{
             var q=m.Source==Source.Codex?codex.Find(m.Id):null;

@@ -31,9 +31,13 @@ partial class MainWindow {
     void AppendWatching(StackPanel list,bool bar){
         if(watching.Count==0)return;
         var clear=Btn("Clear","Clear Watching",()=>{watching.Clear();RefreshWatching();});
+        if(bar)list.Children.Add(BarGap(true));
         list.Children.Add(Row(Text("Watching",12,"blue",true),clear,30));
+        Detail? previous=null;
         foreach(string id in watching){
             var m=Catalog.All[id];
+            if(bar)list.Children.Add(BarGap(previous!=null&&previous!=m.Detail));
+            previous=m.Detail;
             var pin=IconButton("M8,3 H16 M9,3 V10 L5,15 H19 L15,10 V3 M12,15 V22","Pin "+m.Name,()=>{
                 SetPins([..Pins,id]);RenderPanel();
             });

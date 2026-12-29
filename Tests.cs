@@ -332,6 +332,36 @@ partial class MainWindow {
         Click("Watch VRAM");ClosePanel();await Shot("watch-example");
         Click("Clear Watching");
         ToggleCompact();await Shot("bar");
+        var frame=(DockPanel)((Border)Content).Child;
+        Assert(((Grid)frame.Children[0]).ActualWidth==176,"status title width");
+        var strip=(StackPanel)((ScrollViewer)frame.Children[1]).Content;
+        var gaps=strip.Children.OfType<Border>().ToArray();
+        Assert(gaps.Count(g=>g.Width==1&&g.Height==18&&g.Margin.Left+g.Margin.Right==20)==3
+            &&gaps.Count(g=>g.Width==12)==1,"status category gaps");
+        double barWidth=Width;
+        history.Add(new(DateTime.UtcNow,100,100,100,100,999.9,100,100,100,100));
+        UpdateView();UpdateLayout();
+        Assert(Width==barWidth,"stable status width");
+        foreach(var button in strip.Children.OfType<Button>()){
+            var line=(Grid)((StackPanel)button.Content).Children[0];
+            var label=(TextBlock)line.Children[0];
+            var number=(TextBlock)line.Children[1];
+            var gap=number.TranslatePoint(new Point(),line).X-label.TranslatePoint(new Point(),line).X-label.ActualWidth;
+            Assert(Math.Abs(gap-5)<1&&number.ActualWidth>=number.DesiredSize.Width-1,"status label spacing");
+        }
+        opt=opt with{Light=true};
+        SetPins(Catalog.All.Keys.ToArray());
+        codex.Limits.Fail("Offline");
+        await Shot("bar-all-light");
+        var allStrip=(StackPanel)((ScrollViewer)((DockPanel)((Border)Content).Child).Children[1]).Content;
+        foreach(var button in allStrip.Children.OfType<Button>()){
+            var line=(Grid)((StackPanel)button.Content).Children[0];
+            var number=(TextBlock)line.Children[1];
+            var probe=Text(number.Text,12,"text",true);
+            probe.FontFamily=FontFamily;
+            probe.Measure(new System.Windows.Size(double.PositiveInfinity,double.PositiveInfinity));
+            Assert(number.ActualWidth>=probe.DesiredSize.Width,"status value clipped: "+number.Text);
+        }
         File.WriteAllText("checks/result.txt","Passed");
     }
     static void SaveFrame(Visual visual,string name,double w,double h,double scale){
