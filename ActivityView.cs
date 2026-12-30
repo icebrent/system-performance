@@ -17,14 +17,20 @@ partial class MainWindow {
         }
         return Math.Round(value,2,MidpointRounding.AwayFromZero).ToString("#,0.##")+units[i];
     }
+    static Border PlanBadge(TextBlock value)=>new(){
+        Background=B("line"),CornerRadius=new(6),Padding=new(7,1,7,1),
+        VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,Child=value
+    };
     void AddUsage(StackPanel panel){
         var account=codex.Limits.Value;
         var endpoint=codex.Activity;
         var today=DateOnly.FromDateTime(DateTime.Today);
-        var plan=new Border{Background=B("line"),CornerRadius=new(6),Padding=new(7,1,7,1),
-            Child=Text(account?.Plan??"",11,"blue",true),Visibility=string.IsNullOrEmpty(account?.Plan)?Visibility.Collapsed:Visibility.Visible};
+        var reading=Metric.ReadPlan(codex);
+        var plan=PlanBadge(Text(reading.Text,11,reading.Tone,true));
+        plan.ToolTip=reading.Status;
+        plan.MaxWidth=130;
         var tokens=Stack(Row(Text(endpoint.Stale?"Token usage · Last known":"Token usage",13,
-            endpoint.Stale?"warning":"text",true),plan,19));
+            endpoint.Stale?"warning":"text",true),Inline(plan,WatchAction("codex.plan")),28));
         panel.Children.Add(Card(tokens));
         if(endpoint.Value is not {} usage){
             tokens.Children.Add(Text(endpoint.Error==null?"Loading usage…":"Usage unavailable",12,"muted"));

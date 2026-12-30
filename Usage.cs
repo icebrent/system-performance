@@ -33,7 +33,7 @@ static partial class Official {
     }
     static AccountLimits Account(JsonElement response,List<(string Id,JsonElement Value)> buckets,List<Quota> windows){
         List<string> credits=[],warnings=[],models=[];
-        var plan=response.Field("rateLimits").Field("planType").ToString();
+        var plan=response.Field("rateLimits").Field("planType").GetStringOrEmpty().Trim();
         if(response.Field("ordinaryUsageAllowed").ValueKind==JsonValueKind.False)warnings.Add("Ordinary included usage unavailable");
         var resets=response.Field("rateLimitResetCredits");
         if(resets.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)){
@@ -41,7 +41,7 @@ static partial class Official {
             if(count>0)credits.Add($"{count:N0} reset credits available");
         }
         foreach(var (id,b) in buckets){
-            if(plan.Length==0)plan=b.Field("planType").ToString();
+            if(plan.Length==0)plan=b.Field("planType").GetStringOrEmpty().Trim();
             string name=b.Field("limitName").GetStringOrEmpty();
             if(name=="")name=id;
             var model=b.Field("normalModelSlug").GetStringOrEmpty();

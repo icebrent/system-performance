@@ -259,6 +259,8 @@ partial class MainWindow {
         await Shot("fixture",1.5);
         data.hw=null;history.Clear();Inspect(Catalog.All["gpu.temp"]);await Shot("empty");
         var limits=codex.Limits;
+        var plan=Catalog.All["codex.plan"];
+        Assert(plan.Read(data,codex).Text=="—","plan before loading");
         var reset=DateTimeOffset.UtcNow.AddDays(3.5).ToUnixTimeSeconds();
         limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="plus",credits=new{balance="0"},
             primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
@@ -266,7 +268,20 @@ partial class MainWindow {
         Assert(codex.Find("codex.weekly")!.Marker(DateTimeOffset.UtcNow) is >49 and <51,"weekly time");
         Assert(codex.Find("codex.5h")!.Remaining==83,"5h");
         ClosePanel();SetPins(["codex.5h","codex.weekly"]);await Shot("quota");
+        Assert(plan.Read(data,codex).Text=="Plus"&&codex.Find(plan.Id)==null,"plan independent of weekly");
         Click("Codex Weekly");await Shot("limits");
+        Click("Watch Codex Plan");
+        Assert(watching.Contains(plan.Id),"plan watch");
+        ClosePanel();Click("Pin Codex Plan");
+        Assert(Pins.Last()==plan.Id&&!watching.Contains(plan.Id),"plan pin");
+        SetPins([plan.Id,"codex.5h","codex.weekly"]);
+        await Shot("plan-dashboard");
+        ToggleCompact();await Shot("plan-bar");
+        var planStrip=(StackPanel)((ScrollViewer)((DockPanel)((Border)Content).Child).Children[1]).Content;
+        var planBody=(StackPanel)((Button)planStrip.Children[0]).Content;
+        Assert(planBody.Children.Count==1&&planBody.Children[0] is Border {Child:TextBlock {Text:"Plus"}},"status plan badge only");
+        ToggleCompact();
+        Click("Codex Plan");Assert(panelName=="Codex","plan details");
         var today=DateOnly.FromDateTime(DateTime.Today);
         var daily=Enumerable.Range(0,230).Where(i=>i%9!=1).Select(i=>new{
             startDate=today.AddDays(-i).ToString("yyyy-MM-dd"),tokens=i%7==0?0:i*i*1234}).ToArray();
@@ -280,6 +295,7 @@ partial class MainWindow {
         opt=opt with{Light=false};
         limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="prolite",credits=new{balance="0"},
             secondary=new{usedPercent=14,windowDurationMins=10080,resetsAt=reset}}}));
+        Assert(plan.Read(data,codex).Text=="Prolite","plan refresh");
         await Shot("weekly");
         SetPins(["ram"]);RenderPanel();
         Click("Watch Codex Weekly");Assert(watching.Contains("codex.weekly"),"quota watch");
@@ -296,6 +312,7 @@ partial class MainWindow {
         Assert(codex.Activity.Stale&&!limits.Stale,"independent invalid usage");
         limits.Accept(JsonSerializer.SerializeToElement(new{}));
         Assert(limits.Stale&&codex.Find("codex.5h")!.Remaining==83,"last known");
+        Assert(plan.Read(data,codex).Text=="~ Plus","last known plan");
         await Shot("stale");
         Click("Show account details");side!.UpdateLayout();
         Assert(panelScroll!.ScrollableHeight>0,"expanded diagnostics");
@@ -324,6 +341,7 @@ partial class MainWindow {
         limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{
             primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
             secondary=new{usedPercent=72,windowDurationMins=10080,resetsAt=reset}}}));
+        Assert(plan.Read(data,codex).Text=="—","missing plan clears previous");
         await Shot("dashboard");
         Click("CPU Package");await Shot("cpu-fixture");
         Click("GPU temperature");await Shot("gpu-fixture");
@@ -351,16 +369,20 @@ partial class MainWindow {
         }
         opt=opt with{Light=true};
         SetPins(Catalog.All.Keys.ToArray());
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="enterprise",
+            primary=new{usedPercent=17,windowDurationMins=300,resetsAt=reset},
+            secondary=new{usedPercent=72,windowDurationMins=10080,resetsAt=reset}}}));
         codex.Limits.Fail("Offline");
         await Shot("bar-all-light");
         var allStrip=(StackPanel)((ScrollViewer)((DockPanel)((Border)Content).Child).Children[1]).Content;
         foreach(var button in allStrip.Children.OfType<Button>()){
-            var line=(Grid)((StackPanel)button.Content).Children[0];
-            var number=(TextBlock)line.Children[1];
+            var line=((StackPanel)button.Content).Children[0];
+            var number=(TextBlock)(line is Border badge?badge.Child:((Grid)line).Children[1]);
             var probe=Text(number.Text,12,"text",true);
             probe.FontFamily=FontFamily;
+            probe.UseLayoutRounding=number.UseLayoutRounding;
             probe.Measure(new System.Windows.Size(double.PositiveInfinity,double.PositiveInfinity));
-            Assert(number.ActualWidth>=probe.DesiredSize.Width,"status value clipped: "+number.Text);
+            Assert(number.ActualWidth>=probe.DesiredSize.Width,$"status value clipped: {number.Text} {number.ActualWidth}/{probe.DesiredSize.Width}");
         }
         File.WriteAllText("checks/result.txt","Passed");
     }

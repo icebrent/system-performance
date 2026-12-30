@@ -75,7 +75,11 @@ sealed class CodexProvider:IDisposable {
     public readonly Endpoint<AccountLimits> Limits=new(Official.Limits);
     public readonly Endpoint<Usage> Activity=new(Official.ReadUsage);
     public bool Busy {get;private set;}
-    public Quota? Find(string id)=>Limits.Value?.Windows.FirstOrDefault(q=>q.Main&&q.Minutes==(id=="codex.5h"?300:10080));
+    public Quota? Find(string id)=>id switch{
+        "codex.5h"=>Limits.Value?.Windows.FirstOrDefault(q=>q.Main&&q.Minutes==300),
+        "codex.weekly"=>Limits.Value?.Windows.FirstOrDefault(q=>q.Main&&q.Minutes==10080),
+        _=>null
+    };
     public async Task Refresh(){
         if(Busy||stop.IsCancellationRequested)return;
         Busy=true;

@@ -21,6 +21,8 @@ Windows x64 桌面监控小窗，界面统一使用英文，进程与设备名�
 
 ## Codex
 
+**Codex Plan** 可单独 Pin 或 Watch。Dashboard 显示指标名和订阅徽章，Status Bar 只显示订阅徽章。它随额度一起刷新，缺失时显示 `—`，刷新失败时用 `~` 标记上次已知的等级。点击可打开 Codex Usage。
+
 Codex 默认不加入布局。首次查看或启用后，每分钟在独立任务中通过 PATH 上的原生 `codex.exe`（支持 npm vendor）启动或复用 `app-server --listen stdio://`。官方 CLI 负责登录与后端网络。应用不读取登录凭证、不扫描会话、不持久化响应。请求超时 30 秒，可从详情或托盘手动刷新。CLI 缺失时安装官方 CLI 并检查 PATH，未登录时在 CLI 完成登录。
 
 展开详情使用额度圆环、Token usage、Activity 和统计卡片。悬停本月、累计或峰值的缩写数字可查看完整数值，悬停趋势图最右一列可查看今天的用量。底栏汇总更新时间，悬停可分别查看两个接口的状态。出现 Refresh failed、Limit reached 或 Credits 时点击底栏提示展开详情。

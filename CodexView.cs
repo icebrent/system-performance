@@ -17,10 +17,15 @@ partial class MainWindow {
     }
     async Task RefreshCodex(){
         if(codex.Busy)return;
+        var previousPlan=Metric.ReadPlan(codex).Text;
         var request=codex.Refresh();
         UpdateView();
         await request;
         if(closed)return;
+        if(opt.BarMode&&(Pins.Contains("codex.plan")||watching.Contains("codex.plan"))&&previousPlan!=Metric.ReadPlan(codex).Text){
+            RenderResident();
+            ClampPosition();
+        }
         if(panelName=="Codex")RenderPanel();else UpdateView();
     }
     Grid CodexHeader(){

@@ -75,7 +75,7 @@ partial class MainWindow {
                 if(bar)list.Children.Add(BarGap(boundary));
                 else if(boundary)list.Children.Add(new Border{Height=5});
             }
-            if(!bar&&metric.Source==Source.Codex&&i+1<Pins.Length&&Catalog.All[Pins[i+1]].Source==Source.Codex){
+            if(!bar&&metric.IsQuota&&i+1<Pins.Length&&Catalog.All[Pins[i+1]].IsQuota){
                 list.Children.Add(Inline(Tile(metric,paired:true),Tile(Catalog.All[Pins[++i]],paired:true)));
             }else list.Children.Add(Tile(metric));
         }
@@ -125,7 +125,16 @@ partial class MainWindow {
         var meter=new Meter{Height=6};
         Trend? trend=null;
         var body=Stack();
-        if(m.Plot==Plot.Trend&&!bar){
+        if(m.Plot==Plot.Badge){
+            var badge=PlanBadge(value);
+            if(bar){
+                value.Text=m.Read(data,codex).Text;
+                body.Children.Add(badge);
+            }else{
+                badge.MaxWidth=temporary?116:160;
+                body.Children.Add(Row(title,badge,28));
+            }
+        }else if(m.Plot==Plot.Trend&&!bar){
             trend=new Trend(history,m.Select,m.Detail.Accent(),m.Unit){Height=24,Width=60};
             body=Stack(Row(title,
                 Inline(trend,new Border{Width=76,Child=value}),34));
@@ -134,10 +143,11 @@ partial class MainWindow {
             body.Children.Add(Row(title,value,bar?20:25,fixLeft:bar));
             if(m.Plot==Plot.Meter)body.Children.Add(meter);
         }
-        body.Width=bar?StatusWidth(m,title,value):paired?108:temporary?188:238;
+        if(!bar)body.Width=paired?108:temporary?188:238;
+        else if(m.Plot!=Plot.Badge)body.Width=StatusWidth(m,title,value);
         b.Content=body;
         residentUpdates.Add(()=>{
-            var q=m.Source==Source.Codex?codex.Find(m.Id):null;
+            var q=m.IsQuota?codex.Find(m.Id):null;
             var r=m.Read(data,codex);
             value.Text=r.Text;
             value.Foreground=B(m.Source==Source.Codex||r.Tone is "warning" or "danger"?r.Tone:"text");

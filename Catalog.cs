@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 enum Source { Memory, Hardware, Codex }
 enum Detail { Memory, Cpu, Gpu, Codex }
-enum Plot { Meter, Trend }
+enum Plot { Meter, Trend, Badge }
 record Reading(double? Value,DateTime? At,string Text,string Tone,string Status);
 record Metric(string Id,string Name,string Short,string Unit,Source Source,Detail Detail,Plot Plot,
     Func<Sample,double?> Select,string Format="0"){
@@ -16,8 +16,16 @@ record Metric(string Id,string Name,string Short,string Unit,Source Source,Detai
         return new(value,limits.Updated,(limits.Stale&&value!=null?"~ ":"")+(value==null?"—":$"{value:0}%"),
             limits.Stale?"muted":QuotaTone(value),status+" · "+limits.Status+"\n"+quota?.Hint(DateTimeOffset.Now,limits.Stale));
     }
+    public bool IsQuota=>Source==Source.Codex&&Plot==Plot.Meter;
+    public static Reading ReadPlan(CodexProvider codex){
+        var limits=codex.Limits;
+        var plan=limits.Value?.Plan;
+        if(string.IsNullOrEmpty(plan))return new(null,limits.Updated,"—","muted",limits.Status);
+        return new(null,limits.Updated,(limits.Stale?"~ ":"")+plan,limits.Stale?"muted":"blue",plan+" · "+limits.Status);
+    }
     public Reading Read(Sampling data,CodexProvider codex){
-        if(Source==Source.Codex)return ReadQuota(codex,codex.Find(Id));
+        if(Plot==Plot.Badge)return ReadPlan(codex);
+        if(IsQuota)return ReadQuota(codex,codex.Find(Id));
         var sample=data.history.LastOrDefault();
         double? value=sample==null?null:Select(sample);
         DateTime? at=Source==Source.Hardware && sample!=null?data.HardwareAt:sample?.At;
@@ -47,6 +55,7 @@ static class Catalog {
         new("gpu.power","GPU power","Power"," W",Source.Hardware,Detail.Gpu,Plot.Trend,s=>s.Power,"F1"),
         new("gpu.load","GPU usage","GPU","%",Source.Hardware,Detail.Gpu,Plot.Meter,s=>s.Load),
         new("vram","VRAM","VRAM","%",Source.Hardware,Detail.Gpu,Plot.Meter,s=>s.Vram),
+        new("codex.plan","Codex Plan","Codex Plan","",Source.Codex,Detail.Codex,Plot.Badge,_=>null),
         new("codex.5h","Codex 5h","5h","%",Source.Codex,Detail.Codex,Plot.Meter,_=>null),
         new("codex.weekly","Codex Weekly","Weekly","%",Source.Codex,Detail.Codex,Plot.Meter,_=>null)
     ];
