@@ -1,10 +1,23 @@
 # System Performance
 
-Windows x64 桌面监控小窗，界面统一使用英文，进程与设备名称保留原文。采用 C#、WPF、.NET 10 自包含发布、Windows API 和 LibreHardwareMonitorLib 0.9.6。无需 HWiNFO，不启动外部 GPU 命令，不上传读数。当前硬件目标是 Intel Core i7-7700 和第一张 NVIDIA 显卡。
+System Performance 是一款 Windows x64 桌面监控工具。用纵向面板查看 CPU、GPU、内存和进程，或切换到单行状态栏，只保留关心的指标。还可以按需显示 Codex 额度和用量。
+
+## 快速开始
+
+在 Windows x64 上安装 PowerShell 7 和 .NET 10 SDK，进入仓库根目录执行以下命令。首次构建需要访问 NuGet。
+
+```powershell
+./build.ps1
+./dist/SystemPerformance/SystemPerformance.exe
+```
+
+主程序以普通权限运行。查看 CPU 使用率和内存无需安装温度驱动。需要 CPU 温度或 Codex 数据时，分别参阅[硬件与内存](#硬件与内存)和 [Codex](#codex)。
+
+界面使用英文，进程与设备名称保留原文。程序基于 C#、WPF 和 Windows API，以 .NET 10 自包含方式发布。硬件采样不依赖 HWiNFO 或外部 GPU 命令，不上传读数。当前硬件目标是 Intel Core i7-7700 和第一张 NVIDIA 显卡。
 
 ## 桌面使用
 
-从 `dist/SystemPerformance` 启动 `SystemPerformance.exe`，保留同目录的 DLL 和运行时。主程序使用普通权限。
+将程序复制到其他位置时，请保留整个 `dist/SystemPerformance` 目录，包括 DLL 和运行时。
 
 - **Dashboard** 采用 268 逻辑像素宽的纵向布局，高度随内容变化。**Status Bar** 单行横排，标签紧邻读数，类别间以短竖线分隔，超宽时使用滚轮横滚。悬停显示操作区，拖动标题左端移动窗口，双击或点击切换按钮改变形态。两种形态分别记忆位置，共用采样、历史和指标顺序。
 - **Edit Metrics** 中的 Pin 和 − 添加或移除常驻指标。拖动类别标题的六点手柄可移动整组，缩进的指标手柄只在本组内排序。只有一项时该项手柄置灰。靠近列表边缘自动滚动，松开保存，Esc 取消。聚焦手柄可用 Alt + ↑ / ↓。点击可选指标名称可先看详情。允许清空常驻列表。
@@ -56,3 +69,7 @@ $p.ExitCode
 项目内含 [Monitor 系列参数快照](assets/design-tokens.json)，对应本机同级目录的 `common-spec/monitor-series/MONITOR_SERIES.md`。构建时若存在同级 Monitor v1 参数文件，会校验两份快照的哈希，运行时仅使用嵌入资源。为保证对比度，WPF 默认使用同色不透明背景，可选 90% 整窗透明，无背景模糊。icon.ps1 为图标可编辑绘制源，按 9 个目标尺寸直接生成 PNG 帧及 ICO。
 
 传感器库使用 [LibreHardwareMonitor 0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) 官方未修改的 NuGet 二进制，许可 [MPL 2.0](https://www.mozilla.org/MPL/2.0/)。完整依赖版本见 packages.lock.json。驱动由系统独立安装，不包含在发布目录中。
+
+## 许可证
+
+本项目的原创代码采用 [MIT License](LICENSE)。第三方依赖沿用各自的许可，传感器库的版本、源码和许可见[视觉与依赖](#视觉与依赖)。
