@@ -33,6 +33,7 @@ partial class MainWindow {
         RenderPanel();
     }
     void RenderResident(){
+        Dispatcher.VerifyAccess();
         residentUpdates.Clear();
         bool bar=opt.BarMode;
         var area=WorkArea();

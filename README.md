@@ -47,6 +47,8 @@ $p.ExitCode
 
 普通自测不触发提权验证。仅在已获授权且需要验证 CPU 辅助进程时，才在参数列表中追加 `--test-helper`。退出码 0 表示断言通过。检查 checks 下的 live.txt、layout.txt、result.txt 和渲染图。测试在本机采样，不写正常设置。fixture 使用模拟历史，empty 模拟硬件初始化，light 和 fixture 为 125% 和 150% 离屏输出，不替代物理多屏测试。进程列表截图使用模拟名称，Codex 图使用模拟响应。live.txt 含本机信息，请勿直接分享。
 
+`checks/bar-startup.png` 使用模拟数据。启动回归测试检查 Codex Plan 异步返回后状态栏能否显示套餐和额度，并在不切换模式的情况下持续更新 CPU 温度与使用率。
+
 可选联网检查使用 `--check-codex`，仅将两个接口的成功或错误状态写到 `checks/codex.txt`。`--test --soak` 运行约 70 秒的隔离检查，发起两轮真实 CLI 请求，在 `checks/soak.txt` 记录采样数、主进程累计 CPU 毫秒、私有提交字节、工作集字节、句柄数和接口可用性，不含子进程。详见[架构与验收](ARCHITECTURE.md)。
 
 ## 视觉与依赖

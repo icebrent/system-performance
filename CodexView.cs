@@ -13,12 +13,16 @@ partial class MainWindow {
         if(test||quotaTimer.IsEnabled||closed)return;
         quotaTimer.Tick+=async(_,_)=>await RefreshCodex();
         quotaTimer.Start();
-        _=RefreshCodex();
+        _=QueueInitialCodexRefresh(codex.Refresh);
     }
-    async Task RefreshCodex(){
-        if(codex.Busy)return;
+    // The constructor builds pinned tiles before WPF installs its synchronization context.
+    Task QueueInitialCodexRefresh(Func<Task> fetch)=>
+        Dispatcher.InvokeAsync(()=>RefreshCodex(fetch),DispatcherPriority.Loaded).Task.Unwrap();
+    Task RefreshCodex()=>RefreshCodex(codex.Refresh);
+    async Task RefreshCodex(Func<Task> fetch){
+        if(closed||codex.Busy)return;
         var previousPlan=Metric.ReadPlan(codex).Text;
-        var request=codex.Refresh();
+        var request=fetch();
         UpdateView();
         await request;
         if(closed)return;

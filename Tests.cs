@@ -384,6 +384,33 @@ partial class MainWindow {
             probe.Measure(new System.Windows.Size(double.PositiveInfinity,double.PositiveInfinity));
             Assert(number.ActualWidth>=probe.DesiredSize.Width,$"status value clipped: {number.Text} {number.ActualWidth}/{probe.DesiredSize.Width}");
         }
+        // Simulate startup without a WPF synchronization context, then a delayed reply.
+        limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{}}));
+        history.Clear();
+        opt=opt with{CategoryOrder=["Codex","CPU"]};
+        SetPins(["codex.plan","codex.weekly","cpu.temp","cpu.load"]);
+        var firstBar=Content;
+        async Task FirstReply(){
+            Dispatcher.VerifyAccess();
+            await Task.Yield();
+            Dispatcher.VerifyAccess();
+            limits.Accept(JsonSerializer.SerializeToElement(new{rateLimits=new{planType="plus",
+                secondary=new{usedPercent=27,windowDurationMins=10080,resetsAt=reset}}}));
+        }
+        await Task.Run(()=>QueueInitialCodexRefresh(FirstReply));
+        Assert(Content!=firstBar&&residentUpdates.Count==4,"startup plan rebuilt all tiles");
+        var readyBar=Content;
+        var startupStrip=(StackPanel)((ScrollViewer)((DockPanel)((Border)Content).Child).Children[1]).Content;
+        var tiles=startupStrip.Children.OfType<Button>().Select(b=>((StackPanel)b.Content).Children[0]).ToArray();
+        string ReadingAt(int i)=>((TextBlock)(tiles[i] is Border badge?badge.Child:((Grid)tiles[i]).Children[1])).Text;
+        Assert(ReadingAt(0)=="Plus"&&ReadingAt(1)=="73%"&&ReadingAt(2)=="—","startup quota before CPU");
+        foreach(int value in new[]{42,53}){
+            history.Add(new(DateTime.UtcNow,null,value,null,value));
+            UpdateView();
+            Assert(Content==readyBar&&ReadingAt(2)==$"{value}.0 °C"&&ReadingAt(3)==$"{value}%","live bar after plan");
+        }
+        UpdateLayout();
+        SaveFrame((Visual)Content,"bar-startup",Width,Height,1);
         File.WriteAllText("checks/result.txt","Passed");
     }
     static void SaveFrame(Visual visual,string name,double w,double h,double scale){
