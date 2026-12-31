@@ -56,6 +56,19 @@ partial class MainWindow:Window {
         try{return JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(Home,name)))??fallback;}
         catch{return fallback;}
     }
+    sealed class CheckFailure(string description,int line):Exception(description){
+        public int Line {get;}=line;
+    }
+    // Messages, file names, inner exceptions and stacks may contain private data.
+    static string FailureSummary(Exception error)=>error switch{
+        CheckFailure check=>$"Assertion failed at Tests.cs line {check.Line}",
+        UnauthorizedAccessException or System.Security.SecurityException=>"Access denied",
+        IOException=>"I/O error",
+        JsonException=>"Invalid JSON",
+        OperationCanceledException=>"Operation canceled",
+        TimeoutException=>"Timeout",
+        _=>"Unexpected error"
+    };
     void Save(string name,object obj){
         if(test)return;
         try{
@@ -63,7 +76,7 @@ partial class MainWindow:Window {
             var file=Path.Combine(Home,name);
             File.WriteAllText(file+".tmp",JsonSerializer.Serialize(obj));
             File.Move(file+".tmp",file,true);
-        }catch(Exception ex){Trace.TraceWarning(ex.Message);}
+        }catch(Exception ex){Trace.TraceWarning("Settings save failed: "+FailureSummary(ex));}
     }
     static bool SystemLight(bool fallback){
         try{
@@ -120,7 +133,11 @@ partial class MainWindow:Window {
         Loaded+=async(_,_)=>{
             if(test){
                 try{if(soak)await Soak();else await Test(testHelper);Application.Current.Shutdown(0);}
-                catch(Exception ex){File.WriteAllText("checks/failure.txt",ex.ToString());Application.Current.Shutdown(1);}
+                catch(Exception ex){
+                    var stage=soak?"Soak":"Self-test";
+                    File.WriteAllText("checks/failure.txt",stage+": "+FailureSummary(ex));
+                    Application.Current.Shutdown(1);
+                }
             }else{timer.Start();await SampleNow();}
         };
         Closed+=(_,_)=>{

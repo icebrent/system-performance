@@ -58,6 +58,8 @@ $p = Start-Process ./dist/SystemPerformance/SystemPerformance.exe -ArgumentList 
 $p.ExitCode
 ```
 
+自测失败时，`checks/failure.txt` 只记录测试阶段和错误类别，断言失败时还会标明 `Tests.cs` 行号。保存设置失败的跟踪警告也只记录错误类别。两者均省略原始异常消息、路径与堆栈。
+
 普通自测不触发提权验证。仅在已获授权且需要验证 CPU 辅助进程时，才在参数列表中追加 `--test-helper`。退出码 0 表示断言通过。检查 checks 下的 live.txt、layout.txt、result.txt 和渲染图。测试在本机采样，不写正常设置。fixture 使用模拟历史，empty 模拟硬件初始化，light 和 fixture 为 125% 和 150% 离屏输出，不替代物理多屏测试。进程列表截图使用模拟名称，Codex 图使用模拟响应。live.txt 含本机信息，请勿直接分享。
 
 `checks/bar-startup.png` 使用模拟数据。启动回归测试检查 Codex Plan 异步返回后状态栏能否显示套餐和额度，并在不切换模式的情况下持续更新 CPU 温度与使用率。

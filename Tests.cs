@@ -33,7 +33,13 @@ partial class MainWindow {
     async Task Test(bool testHelper){
         File.WriteAllText("checks/layout.txt","");
         File.WriteAllText("checks/result.txt","Running");
-        void Assert(bool valid,string msg){if(!valid)throw new Exception(msg);}
+        void Assert(bool valid,string msg,[System.Runtime.CompilerServices.CallerLineNumber] int line=0){
+            if(!valid)throw new CheckFailure(msg,line);
+        }
+        const string synthetic="private-example/fixture.json?token=synthetic";
+        Assert(FailureSummary(new IOException(synthetic,new Exception(synthetic)))=="I/O error","private file name");
+        Assert(FailureSummary(new Exception(synthetic))=="Unexpected error","private message");
+        Assert(FailureSummary(new CheckFailure(synthetic,42))=="Assertion failed at Tests.cs line 42","private assertion");
         void AssertTrayTheme(ContextMenu menu,bool light){
             var palette=Design.Data.GetProperty("trayMenu").GetProperty(light?"light":"dark");
             Color Expected(string key)=>(Color)ColorConverter.ConvertFromString(palette.GetProperty(key).GetString()!);
